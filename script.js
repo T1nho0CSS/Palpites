@@ -13,6 +13,13 @@ const FB_CFG = {
   appId: "1:952031258796:web:6e2e200696054afe13d709"
 };
 
+/* Vagas da Libertadores 2027 pelo Brasileirão (atualizado em 30/11/2026):
+   Palmeiras foi campeão da Libertadores, então a vaga dele foi repassada: 1º ao 5º vão direto à fase de grupos
+   e 6º e 7º à fase preliminar (G7). Se o Grêmio, que tem vaga pela Copa do Brasil, cair para a Série B,
+   a vaga volta para o Brasileirão e vira G8. Para a próxima temporada, ajuste os números abaixo. */
+const VAGAS = { grupos: 5, prelim: 2, sula: 6 };
+const LIBERA_VAGA_SE_CAIR = ['gremio'];
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store = {
@@ -238,17 +245,25 @@ function renderTimes() {
     ${past.length ? `<h3>Últimos resultados</h3><div class="grid">${past.map(card).join('')}</div>` : ''}`;
 }
 
-const zone = (p, n) => p <= 4 ? 'lib' : p === 5 ? 'pre' : p <= 11 ? 'sul' : p > n - 4 ? 'z4' : '';
+const plain = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function zoneInfo(rows) {
+  const z4 = rows.length - 3;
+  const extra = rows.some(r => r.pos >= z4 && LIBERA_VAGA_SE_CAIR.some(k => plain(r.name).includes(k))) ? 1 : 0;
+  const g = VAGAS.grupos, p = VAGAS.prelim + extra;
+  return { extra, g, p, zone: pos => pos >= z4 ? 'z4' : pos <= g ? 'lib' : pos <= g + p ? 'pre' : pos <= g + p + VAGAS.sula ? 'sul' : '' };
+}
 function renderClass() {
   const official = state.tbl?.length > 0, rows = official ? state.tbl : computeTable();
   if (!rows.length) { $('#v-class').innerHTML = '<div class="empty">Carregando classificação…</div>'; return; }
+  const zi = zoneInfo(rows);
   $('#v-class').innerHTML = `<div class="panel" style="padding:6px 8px"><div style="overflow-x:auto"><table class="cls"><thead><tr>
     <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th></tr></thead><tbody>
-    ${rows.map(r => `<tr class="z-${zone(r.pos, rows.length)}"><td class="n pos">${r.pos}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}</span></td>
+    ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}"><td class="n pos">${r.pos}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}</span></td>
     <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td></tr>`).join('')}
     </tbody></table></div></div>
     <ul class="legend"><li><i class="k-lib"></i>Libertadores (fase de grupos)</li><li><i class="k-pre"></i>Libertadores (fase preliminar)</li><li><i class="k-sul"></i>Sul-Americana</li><li><i class="k-z4"></i>Rebaixamento</li></ul>
-    <p style="color:var(--mute);font-size:13px">As vagas podem mudar conforme os títulos da Copa do Brasil, Libertadores e Sul-Americana. ${official ? 'Fonte: football-data.org.' : 'Tabela calculada pelos resultados dos jogos.'}</p>`;
+    <p style="color:var(--mute);font-size:13px;margin:0 0 6px"><b>Libertadores 2027: G${zi.g + zi.p}.</b> Do 1º ao ${zi.g}º vão direto à fase de grupos e do ${zi.g + 1}º ao ${zi.g + zi.p}º à fase preliminar${zi.extra ? ' (o G8 só se confirma se o Grêmio for rebaixado, pois a vaga dele passa ao Brasileirão)' : ''}. A Sul-Americana vem logo depois.</p>
+    <p style="color:var(--mute);font-size:13px;margin:0">As vagas ainda podem mudar com a Copa do Brasil. ${official ? 'Fonte: football-data.org.' : 'Tabela calculada pelos resultados dos jogos.'}</p>`;
 }
 
 function loginPanel() {
