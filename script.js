@@ -88,16 +88,16 @@ const badge = u => u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this
 
 function groupPicks(g) {
   const all = [[state.me || 'Você', state.picks], ...Object.entries(state.friends)].filter(([, p]) => p[g.id]);
-  if (Date.now() < g.when || !all.length) return '';
+  if (!all.length) return '';
   return `<details class="amigos"><summary>Palpites do grupo (${all.length})</summary><ul>${all.map(([n, p]) => {
     const pt = points(p[g.id], g);
     return `<li><span>${esc(n)}</span><b>${esc(p[g.id][0])} × ${esc(p[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
 }
 function picksPanel(r) {
-  const list = games().filter(g => Date.now() >= g.when && r.picks[g.id]).sort((a, b) => b.when - a.when);
+  const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
   return `<div class="panel"><h3 style="margin:0 0 8px">Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td>${esc(g.home)} × ${esc(g.away)}<br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Nenhum jogo já começado com palpite.</div>'}</div>`;
+    return `<tr><td>${esc(g.home)} × ${esc(g.away)}<br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
 
 function card(g) {
@@ -175,7 +175,7 @@ function renderRanking() {
   ${rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td><button class="lnk" data-who="${i}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td>
   <td>${r.me ? '' : `<button class="x" data-del="${esc(r.name)}" aria-label="Remover ${esc(r.name)}">✕</button>`}</td></tr>`).join('')}
   </tbody></table></div>
-  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites dos jogos que já começaram.</p>${rows[state.who] ? picksPanel(rows[state.who]) : ''}`;
+  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${rows[state.who] ? picksPanel(rows[state.who]) : ''}`;
 }
 
 function render() {
