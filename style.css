@@ -94,3 +94,11 @@ tr.me td:nth-child(2){color:var(--brand);font-weight:700}
   .tm{font-size:15px}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+.lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.amigos{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:14px}
+.amigos summary{cursor:pointer;color:var(--mute)}
+.amigos ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.amigos li{display:grid;grid-template-columns:1fr auto 56px;gap:8px;align-items:center}
+.amigos li b{font:800 18px "Barlow Condensed",sans-serif}
+.amigos .pts{text-align:center;padding:1px 6px}
