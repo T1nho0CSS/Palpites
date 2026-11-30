@@ -23,6 +23,7 @@ const store = {
 const state = {
   all: store.get('games', { ts: 0, g: [] }),
   token: store.get('token', ''),
+  tbl: store.get('tbl', null),        // classificação oficial (classificacao.json)
   me: store.get('me', null),          // {id, name}
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
@@ -110,7 +111,29 @@ async function fetchGames() {
   }
   if (!list) return false;
   state.all = { ts: Date.now(), g: list.map(norm) }; store.set('games', state.all);
+  await fetchTable();
   return true;
+}
+async function fetchTable() {
+  try {
+    const r = await fetch('classificacao.json?' + Date.now()); if (!r.ok) throw 0;
+    const j = await r.json(), t = (j.standings || []).find(x => x.type === 'TOTAL') || j.standings?.[0];
+    const rows = (t?.table || []).map(x => ({ pos: x.position, name: x.team.shortName || x.team.name, crest: x.team.crest,
+      j: x.playedGames, v: x.won, e: x.draw, d: x.lost, gp: x.goalsFor, gc: x.goalsAgainst, sg: x.goalDifference, pts: x.points }));
+    if (rows.length) { state.tbl = rows; store.set('tbl', rows); }
+  } catch {}
+}
+function computeTable() { // plano B: calcula pelos resultados quando não há classificacao.json
+  const m = new Map();
+  const row = (n, c) => { if (!m.has(n)) m.set(n, { name: n, crest: c, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }); return m.get(n); };
+  games().forEach(g => {
+    const h = row(g.home, g.hb), a = row(g.away, g.ab); if (!g.done) return;
+    h.j++; a.j++; h.gp += g.hs; h.gc += g.as; a.gp += g.as; a.gc += g.hs;
+    if (g.hs > g.as) { h.v++; h.pts += 3; a.d++; } else if (g.hs < g.as) { a.v++; a.pts += 3; h.d++; } else { h.e++; a.e++; h.pts++; a.pts++; }
+  });
+  return [...m.values()].map(r => ({ ...r, sg: r.gp - r.gc }))
+    .sort((x, y) => y.pts - x.pts || y.v - x.v || y.sg - x.sg || y.gp - x.gp || x.name.localeCompare(y.name, 'pt'))
+    .map((r, i) => ({ ...r, pos: i + 1 }));
 }
 async function bootstrap(force) {
   if (state.loading) return;
@@ -150,7 +173,7 @@ function stats(picks) {
 
 /* ---------- UI ---------- */
 const fmt = ms => new Date(ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const badge = u => u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
+const badge = (u, c = '') => u ? `<img ${c ? `class="${c}" ` : ''}src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
 
 function groupPicks(g) {
   const all = Object.values(state.players).filter(p => p.picks[g.id])
@@ -164,7 +187,7 @@ function picksPanel(r) {
   const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
   return `<div class="panel"><h3 style="margin:0 0 8px">Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td>${esc(g.home)} × ${esc(g.away)}<br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${badge(g.ab, 'mini')}${esc(g.away)}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
 
 function card(g) {
@@ -215,6 +238,19 @@ function renderTimes() {
     ${past.length ? `<h3>Últimos resultados</h3><div class="grid">${past.map(card).join('')}</div>` : ''}`;
 }
 
+const zone = (p, n) => p <= 4 ? 'lib' : p === 5 ? 'pre' : p <= 11 ? 'sul' : p > n - 4 ? 'z4' : '';
+function renderClass() {
+  const official = state.tbl?.length > 0, rows = official ? state.tbl : computeTable();
+  if (!rows.length) { $('#v-class').innerHTML = '<div class="empty">Carregando classificação…</div>'; return; }
+  $('#v-class').innerHTML = `<div class="panel" style="padding:6px 8px"><div style="overflow-x:auto"><table class="cls"><thead><tr>
+    <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th></tr></thead><tbody>
+    ${rows.map(r => `<tr class="z-${zone(r.pos, rows.length)}"><td class="n pos">${r.pos}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}</span></td>
+    <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <ul class="legend"><li><i class="k-lib"></i>Libertadores (fase de grupos)</li><li><i class="k-pre"></i>Libertadores (fase preliminar)</li><li><i class="k-sul"></i>Sul-Americana</li><li><i class="k-z4"></i>Rebaixamento</li></ul>
+    <p style="color:var(--mute);font-size:13px">As vagas podem mudar conforme os títulos da Copa do Brasil, Libertadores e Sul-Americana. ${official ? 'Fonte: football-data.org.' : 'Tabela calculada pelos resultados dos jogos.'}</p>`;
+}
+
 function loginPanel() {
   if (state.me) return `<div class="panel">Você está como <b>${esc(state.me.name)}</b>.
     <div class="acts"><button class="btn ghost" id="logout">Sair</button></div></div>`;
@@ -241,6 +277,7 @@ function render() {
   $('#pts-me').textContent = total(myPicks()) + ' pts';
   if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
+  else if (state.view === 'class') renderClass();
   else renderRanking();
 }
 function renderSafe() { // não apaga o que a pessoa está digitando
@@ -250,7 +287,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
 function show(v) {
   state.view = v;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['jogos', 'times', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
+  ['jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
   render();
 }
 
