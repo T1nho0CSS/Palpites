@@ -109,11 +109,15 @@ tr.me td:nth-child(2){color:var(--brand);font-weight:700}
 .tn{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
 .mini{width:20px;height:20px;object-fit:contain;flex:none}
 table.cls th,table.cls td{padding:8px 6px;white-space:nowrap}
-table.cls td.pos{box-shadow:inset 5px 0 0 transparent;font-weight:700}
-.z-lib td.pos{box-shadow:inset 5px 0 0 var(--z-lib)}
-.z-pre td.pos{box-shadow:inset 5px 0 0 var(--z-pre)}
-.z-sul td.pos{box-shadow:inset 5px 0 0 var(--z-sul)}
-.z-z4 td.pos{box-shadow:inset 5px 0 0 var(--z-z4)}
+table.cls td.pos{font-weight:700}
+table.cls .z-lib td.pos{box-shadow:inset 6px 0 0 var(--z-lib)}
+table.cls .z-lib td{background:color-mix(in srgb,var(--z-lib) 9%,transparent)}
+table.cls .z-pre td.pos{box-shadow:inset 6px 0 0 var(--z-pre)}
+table.cls .z-pre td{background:color-mix(in srgb,var(--z-pre) 9%,transparent)}
+table.cls .z-sul td.pos{box-shadow:inset 6px 0 0 var(--z-sul)}
+table.cls .z-sul td{background:color-mix(in srgb,var(--z-sul) 9%,transparent)}
+table.cls .z-z4 td.pos{box-shadow:inset 6px 0 0 var(--z-z4)}
+table.cls .z-z4 td{background:color-mix(in srgb,var(--z-z4) 9%,transparent)}
 .legend{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .k-lib{background:var(--z-lib)}.k-pre{background:var(--z-pre)}.k-sul{background:var(--z-sul)}.k-z4{background:var(--z-z4)}
