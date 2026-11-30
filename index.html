@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolão Brasileirão 2026</title>
+<meta name="theme-color" content="#111111">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+  // aplica o tema antes de renderizar (evita piscar)
+  try {
+    var t = localStorage.getItem('bra26.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="ball" aria-hidden="true"></span><h1>Bolão Brasileirão <b>2026</b></h1></div>
+  <div class="top-right">
+    <span id="pts-me" class="chip" title="Seus pontos">0 pts</span>
+    <button id="theme" class="icon-btn" aria-label="Alternar tema claro/escuro"></button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs" role="tablist">
+  <button data-view="jogos" class="on" role="tab">Jogos</button>
+  <button data-view="times" role="tab">Times</button>
+  <button data-view="ranking" role="tab">Ranking</button>
+</nav>
+
+<main>
+  <div id="status" class="status" aria-live="polite"></div>
+  <section id="v-jogos"></section>
+  <section id="v-times" hidden></section>
+  <section id="v-ranking" hidden></section>
+</main>
+
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.</footer>
+<script src="script.js"></script>
+</body>
+</html>
