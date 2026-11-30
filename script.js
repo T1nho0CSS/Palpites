@@ -17,7 +17,7 @@ const state = {
   picks: store.get('picks', {}),       // {idEvent: [casa, fora]}
   friends: store.get('friends', {}),   // {nome: {id: [h,a]}}
   me: store.get('me', ''),
-  round: 0, team: store.get('team', ''), view: 'jogos', loading: false, failed: false
+  round: 0, who: -1, team: store.get('team', ''), view: 'jogos', loading: false, failed: false
 };
 
 /* ---------- dados ---------- */
@@ -86,6 +86,20 @@ function total(picks) {
 const fmt = ms => new Date(ms).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const badge = u => u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
 
+function groupPicks(g) {
+  const all = [[state.me || 'Você', state.picks], ...Object.entries(state.friends)].filter(([, p]) => p[g.id]);
+  if (Date.now() < g.when || !all.length) return '';
+  return `<details class="amigos"><summary>Palpites do grupo (${all.length})</summary><ul>${all.map(([n, p]) => {
+    const pt = points(p[g.id], g);
+    return `<li><span>${esc(n)}</span><b>${esc(p[g.id][0])} × ${esc(p[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
+}
+function picksPanel(r) {
+  const list = games().filter(g => Date.now() >= g.when && r.picks[g.id]).sort((a, b) => b.when - a.when);
+  return `<div class="panel"><h3 style="margin:0 0 8px">Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
+    const p = r.picks[g.id], pt = points(p, g);
+    return `<tr><td>${esc(g.home)} × ${esc(g.away)}<br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Nenhum jogo já começado com palpite.</div>'}</div>`;
+}
+
 function card(g) {
   const locked = Date.now() >= g.when, p = state.picks[g.id], pts = points(p, g);
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
@@ -101,7 +115,7 @@ function card(g) {
   return `<article class="game ${g.done ? 'done' : ''}">
     <div class="meta"><span>Rodada ${g.round} · ${fmt(g.when)}</span><span>${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm">${badge(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away">${badge(g.ab)}<span>${esc(g.away)}</span></div></div>
-    <div class="foot">${foot}</div></article>`;
+    <div class="foot">${foot}</div>${groupPicks(g)}</article>`;
 }
 
 function renderJogos() {
@@ -148,6 +162,7 @@ function renderRanking() {
   const rows = [{ name: state.me || 'Você', picks: state.picks, me: true },
     ...Object.entries(state.friends).map(([name, picks]) => ({ name, picks }))]
     .map(r => ({ ...r, pts: total(r.picks), ...stats(r.picks) })).sort((a, b) => b.pts - a.pts || b.ex - a.ex);
+  state.rows = rows;
   $('#v-ranking').innerHTML = tokenPanel() + `
   <div class="panel"><label for="me">Seu nome no ranking</label>
     <input type="text" id="me" maxlength="20" placeholder="Ex.: Carlos" value="${esc(state.me)}">
@@ -157,9 +172,10 @@ function renderRanking() {
     <textarea id="imp" rows="2" placeholder="Cole aqui o link recebido"></textarea>
     <div class="acts"><button class="btn ghost" id="add">Adicionar amigo</button></div></div>
   <div class="panel" style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th><th></th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td>
+  ${rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td><button class="lnk" data-who="${i}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td>
   <td>${r.me ? '' : `<button class="x" data-del="${esc(r.name)}" aria-label="Remover ${esc(r.name)}">✕</button>`}</td></tr>`).join('')}
-  </tbody></table></div>`;
+  </tbody></table></div>
+  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver os palpites dos jogos que já começaram.</p>${rows[state.who] ? picksPanel(rows[state.who]) : ''}`;
 }
 
 function render() {
@@ -180,6 +196,7 @@ function show(v) {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.view) return show(t.dataset.view);
+  if (t.dataset.who !== undefined) { state.who = state.who === +t.dataset.who ? -1 : +t.dataset.who; return render(); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); return render(); }
