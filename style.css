@@ -102,3 +102,4 @@ tr.me td:nth-child(2){color:var(--brand);font-weight:700}
 .amigos li{display:grid;grid-template-columns:1fr auto 56px;gap:8px;align-items:center}
 .amigos li b{font:800 18px "Barlow Condensed",sans-serif}
 .amigos .pts{text-align:center;padding:1px 6px}
+.panel input[type=password]{width:100%;padding:10px;border-radius:9px;border:2px solid var(--line);background:var(--field);color:var(--ink);font:inherit;letter-spacing:6px}
