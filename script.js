@@ -194,7 +194,7 @@ function picksPanel(r) {
   const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
   return `<div class="panel"><h3 style="margin:0 0 8px">Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
-    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${badge(g.ab, 'mini')}${esc(g.away)}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
+    return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
 
 function card(g) {
