@@ -1,10 +1,10 @@
 :root{
-  --bg:#f4f4f4; --card:#ffffff; --ink:#111111; --mute:#666666; --line:#dcdcdc;
-  --brand:#111111; --brand-ink:#ffffff; --gold:#111111; --ok:#111111; --bad:#666666; --field:#eeeeee; --glass:rgba(128,128,128,.28);
+  --bg:#e8ecf2; --card:#f3f5f9; --ink:#0f1a2e; --mute:#5a6880; --line:#cdd5e1;
+  --brand:#1d4ed8; --brand-ink:#f3f5f9; --gold:#1d4ed8; --ok:#1d4ed8; --bad:#6b7a93; --field:#e1e7f0; --glass:rgba(255,255,255,.2);
 }
 :root[data-theme="dark"]{
-  --bg:#0a0a0a; --card:#161616; --ink:#f2f2f2; --mute:#9a9a9a; --line:#2b2b2b;
-  --brand:#f2f2f2; --brand-ink:#0a0a0a; --gold:#f2f2f2; --ok:#f2f2f2; --bad:#9a9a9a; --field:#101010; --glass:rgba(128,128,128,.3);
+  --bg:#050811; --card:#0b1220; --ink:#e6edf9; --mute:#8a9bb8; --line:#17253f;
+  --brand:#3b78ff; --brand-ink:#ffffff; --gold:#3b78ff; --ok:#3b78ff; --bad:#8a9bb8; --field:#070c18; --glass:rgba(255,255,255,.16);
 }
 *{box-sizing:border-box}
 html{color-scheme:light}
