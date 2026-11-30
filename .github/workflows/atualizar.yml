@@ -1,20 +1,10 @@
-name: Atualizar jogos
-on:
-  schedule:
-    - cron: '*/30 * * * *'
-  workflow_dispatch:
-permissions:
-  contents: write
-jobs:
-  atualizar:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Baixar jogos
-        run: curl -sf -H "X-Auth-Token: ${{ secrets.FOOTBALL_DATA_TOKEN }}" "https://api.football-data.org/v4/competitions/BSA/matches?season=2026" -o jogos.json
-      - name: Salvar
-        run: |
-          git config user.name "bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add jogos.json
-          git diff --cached --quiet || (git commit -m "atualiza jogos" && git push)
+{
+"name": "Atualizar jogos",
+"on": {"schedule": [{"cron": "*/30 * * * *"}], "workflow_dispatch": {}},
+"permissions": {"contents": "write"},
+"jobs": {"atualizar": {"runs-on": "ubuntu-latest", "steps": [
+{"uses": "actions/checkout@v4"},
+{"name": "Baixar jogos", "run": "curl -sf -H \"X-Auth-Token: ${{ secrets.FOOTBALL_DATA_TOKEN }}\" \"https://api.football-data.org/v4/competitions/BSA/matches?season=2026\" -o jogos.json"},
+{"name": "Salvar", "run": "git config user.name bot && git config user.email bot@users.noreply.github.com && git add jogos.json && (git diff --cached --quiet || (git commit -m atualiza && git push))"}
+]}}
+}
