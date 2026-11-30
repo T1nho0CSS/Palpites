@@ -1,8 +1,17 @@
 /* Bolão Brasileirão 2026 — HTML + CSS + JS puro, roda no GitHub Pages.
-   Dados: football-data.org (plano grátis, competição BSA). */
+   Jogos: jogos.json (robô do GitHub) ou football-data.org. Palpites e ranking: Firebase Firestore. */
 const SEASON = '2026';
 const ROUNDS = 38;
 const API = `https://api.football-data.org/v4/competitions/BSA/matches?season=${SEASON}`;
+const FB_VER = '10.12.2';
+const FB_CFG = {
+  apiKey: "AIzaSyAfzn4NlzZsSs0P9fGRj9KLDAtiAIdHd18",
+  authDomain: "bolaofriends.firebaseapp.com",
+  projectId: "bolaofriends",
+  storageBucket: "bolaofriends.firebasestorage.app",
+  messagingSenderId: "952031258796",
+  appId: "1:952031258796:web:6e2e200696054afe13d709"
+};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,15 +21,68 @@ const store = {
 };
 
 const state = {
-  all: store.get('games', { ts: 0, g: [] }),  // todos os jogos do campeonato
+  all: store.get('games', { ts: 0, g: [] }),
   token: store.get('token', ''),
-  picks: store.get('picks', {}),       // {idEvent: [casa, fora]}
-  friends: store.get('friends', {}),   // {nome: {id: [h,a]}}
-  me: store.get('me', ''),
-  round: 0, who: -1, team: store.get('team', ''), view: 'jogos', loading: false, failed: false
+  me: store.get('me', null),          // {id, name}
+  players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
+  cloudErr: '', cloudOn: false,
+  round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false
 };
+const mine = () => state.players[state.me?.id];
+const myPicks = () => mine()?.picks || {};
 
-/* ---------- dados ---------- */
+/* ---------- banco (Firestore) ---------- */
+function realCloud() {
+  let m = null;
+  const load = async () => {
+    if (m) return m;
+    const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
+    const [a, f] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-firestore.js')]);
+    m = { f, db: f.getFirestore(a.initializeApp(FB_CFG)) }; return m;
+  };
+  return {
+    async listen(cb, err) { const { f, db } = await load();
+      f.onSnapshot(f.collection(db, 'players'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
+    async get(id) { const { f, db } = await load(); const s = await f.getDoc(f.doc(db, 'players', id)); return s.exists() ? s.data() : null; },
+    async create(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), data); },
+    async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), { picks }, { merge: true }); }
+  };
+}
+const cloud = globalThis.__cloud || realCloud();
+
+function cloudMsg(e) {
+  return e?.code === 'permission-denied' ? 'O banco recusou o acesso. Cole as regras na aba Rules do Firestore e publique.'
+    : e?.code === 'failed-precondition' || /not.*exist|NOT_FOUND/i.test(e?.message || '') ? 'O Firestore ainda não foi criado neste projeto.'
+    : 'Sem conexão com o banco: ' + (e?.message || e);
+}
+function startCloud() {
+  cloud.listen(list => {
+    state.players = Object.fromEntries(list.map(p => [p.id, { ...p, picks: p.picks || {} }]));
+    state.cloudOn = true; state.cloudErr = ''; renderSafe();
+  }, e => { state.cloudErr = cloudMsg(e); render(); })
+    .catch(e => { state.cloudErr = cloudMsg(e); render(); });
+}
+const cloudBanner = () => state.cloudErr ? `<div class="panel" style="border-color:var(--bad)">⚠ ${esc(state.cloudErr)}</div>` : '';
+
+const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))]
+  .map(x => x.toString(16).padStart(2, '0')).join('');
+const slug = n => n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+
+async function login(name, pin) {
+  name = name.trim().slice(0, 20); const id = slug(name);
+  if (!id || !/^\d{4}$/.test(pin)) throw new Error('Digite seu nome e um PIN de 4 números.');
+  const ph = await hash(id + ':' + pin), ex = await cloud.get(id);
+  if (!ex) await cloud.create(id, { name, pin: ph, picks: {} });
+  else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
+  state.me = { id, name: ex?.name || name }; store.set('me', state.me);
+  // envia para o banco os palpites que já estavam salvos neste aparelho
+  const have = ex?.picks || {}, up = {}, ids = new Set(games().map(g => g.id));
+  for (const [k, v] of Object.entries(store.get('picks', {})))
+    if (!have[k] && Array.isArray(v) && (!ids.size || ids.has(k))) up[k] = v;
+  if (Object.keys(up).length) { await cloud.save(id, up); store.set('picks', {}); }
+}
+
+/* ---------- jogos ---------- */
 function norm(m) {
   const f = m.score?.fullTime || {};
   return {
@@ -63,11 +125,12 @@ async function bootstrap(force) {
   } catch (err) { setStatus(esc(err.message) + ' <button onclick="bootstrap(true)">Tentar de novo</button>'); }
   state.loading = false; render();
 }
+window.bootstrap = bootstrap;
 function setStatus(h) { $('#status').innerHTML = h; }
 function tokenPanel() {
   return `<div class="panel"><label for="tok">Chave da API football-data.org (grátis)</label>
     <input type="text" id="tok" placeholder="Cole sua chave aqui" value="${esc(state.token)}" autocomplete="off">
-    <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Crie a conta em football-data.org/client/register, copie a chave que chega por e-mail e cole aqui. Ela fica só no seu navegador.</p>
+    <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Só é necessária se o site não estiver recebendo o arquivo jogos.json do GitHub.</p>
     <div class="acts"><button class="btn" id="savetok">Salvar chave e carregar jogos</button></div></div>`;
 }
 
@@ -78,8 +141,11 @@ function points(pick, g) {
   if (pick[0] === g.hs && pick[1] === g.as) return 3;
   return sign(pick[0], pick[1]) === sign(g.hs, g.as) ? 1 : 0;
 }
-function total(picks) {
-  return games().reduce((s, g) => s + (points(picks[g.id], g) || 0), 0);
+const total = picks => games().reduce((s, g) => s + (points(picks[g.id], g) || 0), 0);
+function stats(picks) {
+  let ex = 0, win = 0;
+  games().forEach(g => { const p = points(picks[g.id], g); if (p === 3) ex++; else if (p === 1) win++; });
+  return { ex, win };
 }
 
 /* ---------- UI ---------- */
@@ -87,11 +153,12 @@ const fmt = ms => new Date(ms).toLocaleString('pt-BR', { weekday: 'short', day: 
 const badge = u => u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '';
 
 function groupPicks(g) {
-  const all = [[state.me || 'Você', state.picks], ...Object.entries(state.friends)].filter(([, p]) => p[g.id]);
+  const all = Object.values(state.players).filter(p => p.picks[g.id])
+    .sort((a, b) => (b.id === state.me?.id) - (a.id === state.me?.id));
   if (!all.length) return '';
-  return `<details class="amigos"><summary>Palpites do grupo (${all.length})</summary><ul>${all.map(([n, p]) => {
-    const pt = points(p[g.id], g);
-    return `<li><span>${esc(n)}</span><b>${esc(p[g.id][0])} × ${esc(p[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
+  return `<details class="amigos"><summary>Palpites do grupo (${all.length})</summary><ul>${all.map(p => {
+    const pt = points(p.picks[g.id], g);
+    return `<li><span>${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
 }
 function picksPanel(r) {
   const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
@@ -101,7 +168,7 @@ function picksPanel(r) {
 }
 
 function card(g) {
-  const locked = Date.now() >= g.when, p = state.picks[g.id], pts = points(p, g);
+  const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
         <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
@@ -121,7 +188,8 @@ function card(g) {
 function renderJogos() {
   if (!games().length) { $('#v-jogos').innerHTML = state.loading ? '<div class="empty">Carregando jogos…</div>' : tokenPanel(); return; }
   const list = games().filter(g => g.round === state.round).sort((a, b) => a.when - b.when);
-  $('#v-jogos').innerHTML = `<div class="bar">
+  const need = !state.me ? `<div class="panel">Entre no bolão para salvar seus palpites. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>` : '';
+  $('#v-jogos').innerHTML = cloudBanner() + need + `<div class="bar">
     <button class="nav" data-r="-1" ${state.round <= 1 ? 'disabled' : ''} aria-label="Rodada anterior">‹</button>
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>Rodada ${n}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
@@ -138,8 +206,8 @@ function renderTimes() {
   const ts = teams();
   if (!ts.length) { $('#v-times').innerHTML = '<div class="empty">Carregando times…</div>'; return; }
   if (!state.team || !ts.some(t => t[0] === state.team)) state.team = ts[0][0];
-  const mine = games().filter(g => g.home === state.team || g.away === state.team).sort((a, b) => a.when - b.when);
-  const next = mine.filter(g => !g.done), past = mine.filter(g => g.done).reverse().slice(0, 5);
+  const mineG = games().filter(g => g.home === state.team || g.away === state.team).sort((a, b) => a.when - b.when);
+  const next = mineG.filter(g => !g.done), past = mineG.filter(g => g.done).reverse().slice(0, 5);
   $('#v-times').innerHTML = `<div class="chips" role="tablist">${ts.map(([n, b]) =>
     `<button class="team ${n === state.team ? 'on' : ''}" data-team="${esc(n)}">${badge(b)}${esc(n)}</button>`).join('')}</div>
     <h3>Próximos jogos do ${esc(state.team)}</h3>
@@ -147,44 +215,38 @@ function renderTimes() {
     ${past.length ? `<h3>Últimos resultados</h3><div class="grid">${past.map(card).join('')}</div>` : ''}`;
 }
 
-function encode() {
-  return btoa(unescape(encodeURIComponent(JSON.stringify({ n: state.me, p: state.picks }))));
-}
-function decode(s) { return JSON.parse(decodeURIComponent(escape(atob(s)))); }
-const shareLink = () => location.href.split('#')[0] + '#p=' + encode();
-
-function stats(picks) {
-  let ex = 0, win = 0, n = 0;
-  games().forEach(g => { const p = points(picks[g.id], g); if (p !== null) { n++; if (p === 3) ex++; else if (p === 1) win++; } });
-  return { ex, win, n };
+function loginPanel() {
+  if (state.me) return `<div class="panel">Você está como <b>${esc(state.me.name)}</b>.
+    <div class="acts"><button class="btn ghost" id="logout">Sair</button></div></div>`;
+  return `<div class="panel"><label for="nm">Seu nome</label>
+    <input type="text" id="nm" maxlength="20" placeholder="Ex.: Carlos" autocomplete="off">
+    <label for="pin" style="margin-top:10px">PIN de 4 números (invente um e não esqueça)</label>
+    <input type="password" id="pin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+    <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Primeira vez? Digite um nome e um PIN para criar sua conta. Para voltar de outro aparelho, use os mesmos.</p>
+    <div class="acts"><button class="btn" id="login">Entrar</button></div>
+    <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
 }
 function renderRanking() {
-  const rows = [{ name: state.me || 'Você', picks: state.picks, me: true },
-    ...Object.entries(state.friends).map(([name, picks]) => ({ name, picks }))]
-    .map(r => ({ ...r, pts: total(r.picks), ...stats(r.picks) })).sort((a, b) => b.pts - a.pts || b.ex - a.ex);
-  state.rows = rows;
-  $('#v-ranking').innerHTML = tokenPanel() + `
-  <div class="panel"><label for="me">Seu nome no ranking</label>
-    <input type="text" id="me" maxlength="20" placeholder="Ex.: Carlos" value="${esc(state.me)}">
-    <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Seus palpites ficam salvos neste navegador. Para comparar com os amigos, cada um copia o seu link e manda no grupo; ao abrir o link, os palpites entram no seu ranking.</p>
-    <div class="acts"><button class="btn" id="copy">Copiar meu link</button></div></div>
-  <div class="panel"><label for="imp">Colar link ou código de um amigo</label>
-    <textarea id="imp" rows="2" placeholder="Cole aqui o link recebido"></textarea>
-    <div class="acts"><button class="btn ghost" id="add">Adicionar amigo</button></div></div>
-  <div class="panel" style="overflow-x:auto"><table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th><th></th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td>${i + 1}</td><td><button class="lnk" data-who="${i}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td>
-  <td>${r.me ? '' : `<button class="x" data-del="${esc(r.name)}" aria-label="Remover ${esc(r.name)}">✕</button>`}</td></tr>`).join('')}
-  </tbody></table></div>
-  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${rows[state.who] ? picksPanel(rows[state.who]) : ''}`;
+  const rows = Object.values(state.players).map(p => ({ ...p, pts: total(p.picks), ...stats(p.picks) }))
+    .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name));
+  const sel = rows.find(r => r.id === state.who);
+  $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
+  <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}"><td>${i + 1}</td><td><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
+  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
 
 function render() {
-  $('#pts-me').textContent = total(state.picks) + ' pts';
+  $('#pts-me').textContent = total(myPicks()) + ' pts';
   if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
   else renderRanking();
 }
-
+function renderSafe() { // não apaga o que a pessoa está digitando
+  if (document.activeElement?.matches?.('input,textarea,select')) { $('#pts-me').textContent = total(myPicks()) + ' pts'; return; }
+  render();
+}
 function show(v) {
   state.view = v;
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -196,41 +258,32 @@ function show(v) {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.view) return show(t.dataset.view);
-  if (t.dataset.who !== undefined) { state.who = state.who === +t.dataset.who ? -1 : +t.dataset.who; return render(); }
+  if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); return render(); }
-  if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); return render(); }
+  if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
+  if (t.id === 'logout') { state.me = null; store.set('me', null); return render(); }
+  if (t.id === 'login') {
+    t.disabled = true; $('#lerr').textContent = '';
+    try { await login($('#nm').value, $('#pin').value); render(); }
+    catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
+    return;
+  }
   if (t.dataset.save) {
-    const id = t.dataset.save, card = t.closest('.game');
-    const h = card.querySelector('[data-h]').value, a = card.querySelector('[data-a]').value;
+    if (!state.me) return show('ranking');
+    const id = t.dataset.save, c = t.closest('.game');
+    const h = c.querySelector('[data-h]').value, a = c.querySelector('[data-a]').value;
     if (h === '' || a === '') { t.textContent = 'Preencha os dois'; return setTimeout(render, 1200); }
     const g = games().find(x => x.id === id);
     if (g && Date.now() >= g.when) return render();
-    state.picks[id] = [Math.max(0, +h | 0), Math.max(0, +a | 0)]; store.set('picks', state.picks);
-    t.textContent = 'Salvo ✓'; return setTimeout(render, 700);
+    const pick = [Math.max(0, +h | 0), Math.max(0, +a | 0)];
+    t.disabled = true; t.textContent = 'Salvando…';
+    try { await cloud.save(state.me.id, { [id]: pick }); if (mine()) mine().picks[id] = pick; t.textContent = 'Salvo ✓'; }
+    catch (err) { t.textContent = 'Erro ao salvar'; state.cloudErr = cloudMsg(err); }
+    return setTimeout(render, 800);
   }
-  if (t.id === 'copy') {
-    if (!state.me) { alert('Digite seu nome primeiro.'); return $('#me').focus(); }
-    const link = shareLink();
-    try { await navigator.clipboard.writeText(link); t.textContent = 'Link copiado ✓'; }
-    catch { prompt('Copie seu link:', link); }
-  }
-  if (t.id === 'add') {
-    const raw = $('#imp').value.trim().split('#p=').pop(); if (!raw) return;
-    try { importFriend(decode(raw)); } catch { alert('Link ou código inválido.'); }
-  }
-  if (t.dataset.del) { delete state.friends[t.dataset.del]; store.set('friends', state.friends); render(); }
 });
 document.addEventListener('change', e => { if (e.target.id === 'rsel') { state.round = +e.target.value; render(); } });
-document.addEventListener('input', e => {
-  if (e.target.id === 'me') { state.me = e.target.value.trim(); store.set('me', state.me); }
-});
-function importFriend(d) {
-  if (!d?.n || typeof d.p !== 'object') throw 0;
-  if (d.n === state.me) return alert('Esse é o seu próprio link.');
-  state.friends[d.n.slice(0, 20)] = d.p; store.set('friends', state.friends);
-  show('ranking');
-}
 
 $('#theme').onclick = () => {
   const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -239,12 +292,6 @@ $('#theme').onclick = () => {
 const icon = () => $('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
 icon();
 
-if (location.hash.startsWith('#p=')) {
-  try {
-    const d = decode(location.hash.slice(3));
-    if (confirm(`Adicionar os palpites de ${d.n} ao seu ranking?`)) importFriend(d);
-  } catch {}
-  history.replaceState(null, '', location.pathname);
-}
 render();
 bootstrap();
+startCloud();
