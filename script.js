@@ -250,7 +250,7 @@ function zoneInfo(rows) {
   const z4 = rows.length - 3;
   const extra = rows.some(r => r.pos >= z4 && LIBERA_VAGA_SE_CAIR.some(k => plain(r.name).includes(k))) ? 1 : 0;
   const g = VAGAS.grupos, p = VAGAS.prelim + extra;
-  return { extra, g, p, zone: pos => pos >= z4 ? 'z4' : pos <= g ? 'lib' : pos <= g + p ? 'pre' : pos <= g + p + VAGAS.sula ? 'sul' : '' };
+  return { extra, g, p, cond: pos => extra && (pos === g + p || pos === g + p + VAGAS.sula), zone: pos => pos >= z4 ? 'z4' : pos <= g ? 'lib' : pos <= g + p ? 'pre' : pos <= g + p + VAGAS.sula ? 'sul' : '' };
 }
 function renderClass() {
   const official = state.tbl?.length > 0, rows = official ? state.tbl : computeTable();
@@ -258,11 +258,12 @@ function renderClass() {
   const zi = zoneInfo(rows);
   $('#v-class').innerHTML = `<div class="panel" style="padding:6px 8px"><div style="overflow-x:auto"><table class="cls"><thead><tr>
     <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th></tr></thead><tbody>
-    ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}"><td class="n pos">${r.pos}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}</span></td>
+    ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}"><td class="n pos">${r.pos}${zi.cond(r.pos) ? '*' : ''}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}</span></td>
     <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td></tr>`).join('')}
     </tbody></table></div></div>
     <ul class="legend"><li><i class="k-lib"></i>Libertadores (fase de grupos)</li><li><i class="k-pre"></i>Libertadores (fase preliminar)</li><li><i class="k-sul"></i>Sul-Americana</li><li><i class="k-z4"></i>Rebaixamento</li></ul>
-    <p style="color:var(--mute);font-size:13px;margin:0 0 6px"><b>Libertadores 2027: G${zi.g + zi.p}.</b> Do 1º ao ${zi.g}º vão direto à fase de grupos e do ${zi.g + 1}º ao ${zi.g + zi.p}º à fase preliminar${zi.extra ? ' (o G8 só se confirma se o Grêmio for rebaixado, pois a vaga dele passa ao Brasileirão)' : ''}. A Sul-Americana vem logo depois.</p>
+    <p style="color:var(--mute);font-size:13px;margin:0 0 6px"><b>Libertadores 2027: G${zi.g + zi.p}.</b> Do 1º ao ${zi.g}º vão direto à fase de grupos e do ${zi.g + 1}º ao ${zi.g + zi.p}º à fase preliminar. A Sul-Americana vem logo depois (${zi.g + zi.p + 1}º ao ${zi.g + zi.p + VAGAS.sula}º).</p>
+    ${zi.extra ? `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">* Só vale se o Grêmio for rebaixado (a vaga dele pela Copa do Brasil passa ao Brasileirão). Se ele escapar, volta a ser G${zi.g + zi.p - 1}: Libertadores até o ${zi.g + zi.p - 1}º e Sul-Americana do ${zi.g + zi.p}º ao ${zi.g + zi.p + VAGAS.sula - 1}º.</p>` : ''}
     <p style="color:var(--mute);font-size:13px;margin:0">As vagas ainda podem mudar com a Copa do Brasil. ${official ? 'Fonte: football-data.org.' : 'Tabela calculada pelos resultados dos jogos.'}</p>`;
 }
 
