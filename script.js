@@ -1,4 +1,4 @@
-/* Bolão Brasileirão 2026 — HTML + CSS + JS puro, roda no GitHub Pages.
+/* Apito Inicial (Brasileirão 2026) — HTML + CSS + JS puro, roda no GitHub Pages.
    Jogos: jogos.json (robô do GitHub) ou football-data.org. Palpites e ranking: Firebase Firestore. */
 const SEASON = '2026';
 const ROUNDS = 38;
@@ -345,8 +345,8 @@ function renderInicio() {
   if (!box.querySelector('.hero')) box.innerHTML = `<section class="hero">
     <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
     <div class="hero-txt">
-      <h2 style="--i:0"><span>BOLÃO</span><em>BRASILEIRÃO</em></h2>
-      <p class="tag" style="--i:1">2026 · entre amigos</p>
+      <h2 style="--i:0"><span>APITO</span><em>INICIAL</em></h2>
+      <p class="tag" style="--i:1">Brasileirão 2026 · entre amigos</p>
       <p class="lead" id="hero-lead" style="--i:2"></p>
       <div class="acts" id="cta" style="--i:3"></div>
     </div>
@@ -360,15 +360,15 @@ function renderInicio() {
   const ps = Object.values(state.players).map(p => ({ name: p.name, pts: total(p.picks) })).sort((a, b) => b.pts - a.pts), top = ps[0];
   const tick = up.slice(0, 8).map(g => `<span>${esc(g.home)} <b>×</b> ${esc(g.away)} · ${fmt(g.when)}</span>`).join('');
   const ft = favTeam(), fn = ft && up.find(g => g.home === ft[0] || g.away === ft[0]);
-  const apito = ft ? `<div class="stat apito" style="--i:10"><small>Apito do ${esc(ft[0])}</small>${fn
-      ? `<b class="tn">${badge(fn.hb, 'mini')}${esc(fn.home)} × ${esc(fn.away)}${badge(fn.ab, 'mini')}</b><span><em class="cd" data-when="${fn.when}">${left(fn.when)}</em> · ${fmt(fn.when)}</span>`
-      : `<b class="tn">${badge(ft[1], 'mini')}${esc(ft[0])}</b><span>Sem jogos futuros</span>`}${favSelect('')}</div>`
-    : `<div class="stat apito" style="--i:10"><small>Apito</small><b>Seu time aqui</b><span>${state.me ? 'Escolha o time do coração:' : 'Entre no bolão para escolher seu time.'}</span>${state.me ? favSelect('Escolher meu time ♥') : ''}</div>`;
+  const ng = fn || nx, ngLabel = fn ? `Próximo jogo do ${esc(ft[0])}` : 'Próximo jogo';
+  const nextCard = `<div class="stat" style="--i:7"><small>${ngLabel}</small>${ng ? `<b class="tn one"><span class="nm">${badge(ng.hb, 'mini')}<span>${esc(ng.home)}</span></span><i>×</i><span class="nm"><span>${esc(ng.away)}</span>${badge(ng.ab, 'mini')}</span></b><span><em class="cd" data-when="${ng.when}">${left(ng.when)}</em> · ${fmt(ng.when)}</span>` : '<b>—</b><span>Sem jogos futuros</span>'}</div>`;
+  const apito = ft ? `<div class="stat apito" style="--i:10"><small>Time do coração</small>${favSelect('')}<span>${fn ? 'O próximo jogo dele aparece no card ao lado.' : 'Sem jogos futuros.'}</span></div>`
+    : `<div class="stat apito" style="--i:10"><small>Time do coração</small><b>Seu time aqui</b><span>${state.me ? 'Escolha o time do coração:' : 'Entre no bolão para escolher seu time.'}</span>${state.me ? favSelect('Escolher meu time ♥') : ''}</div>`;
   $('#ini-dyn').innerHTML = `${cloudBanner()}${tick ? `<div class="ticker" style="--i:4"><div>${tick}${tick}</div></div>` : ''}
     <div class="stats">
       <div class="stat" style="--i:5"><small>Jogadores no bolão</small><b class="cnt" data-to="${ps.length}">0</b></div>
       <div class="stat" style="--i:6"><small>Líder agora</small><b>${top && top.pts ? esc(top.name) : '—'}</b>${top && top.pts ? `<span>${top.pts} pts</span>` : '<span>Ninguém pontuou ainda</span>'}</div>
-      <div class="stat" style="--i:7"><small>Próximo jogo</small>${nx ? `<b class="tn">${badge(nx.hb, 'mini')}${esc(nx.home)} × ${esc(nx.away)}${badge(nx.ab, 'mini')}</b><span><em class="cd" data-when="${nx.when}">${left(nx.when)}</em></span>` : '<b>—</b><span>Sem jogos futuros</span>'}</div>
+      ${nextCard}
     </div>
     <div class="stats rules">
       <div class="stat" style="--i:8"><b>3 pts</b><span>Cravou o placar</span></div>
@@ -393,11 +393,39 @@ function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
-function show(v) {
-  state.view = v; play();
+const VIEWS = ['inicio', 'jogos', 'times', 'class', 'ranking'];
+function swapView(v, dir) {
+  state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['inicio', 'jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
+  VIEWS.forEach(k => $('#v-' + k).hidden = k !== v);
   render();
+}
+/* transição: uma bola cruza a tela rolando e "varre" a página; a troca acontece com a tela coberta */
+function ballWipe(v, dir) {
+  const fx = document.createElement('div'); fx.id = 'ballfx';
+  fx.innerHTML = '<i class="bf-wipe"></i><span class="bf-ball"><span class="bf-hop"><span class="ball bf-spin"></span></span></span><i class="bf-shadow"></i>';
+  if (dir < 0) fx.style.transform = 'scaleX(-1)';
+  document.body.appendChild(fx);
+  const W = innerWidth, D = 900, size = W < 600 ? 72 : 104, dist = W * 2.4;
+  fx.style.setProperty('--bs', size + 'px');
+  const ease = 'cubic-bezier(.65,0,.35,1)', o = { duration: D, easing: ease, fill: 'forwards' };
+  const move = [{ transform: 'translateX(-140vw)' }, { transform: 'translateX(100vw)' }];
+  fx.querySelector('.bf-wipe').animate(move, o);
+  const wrap = fx.querySelector('.bf-ball'), sh = fx.querySelector('.bf-shadow');
+  wrap.animate([{ transform: 'translateX(-140vw)' }, { transform: 'translateX(100vw)' }], o);
+  // quique suave enquanto rola
+  fx.querySelector('.bf-spin').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.round(dist / (Math.PI * size) * 360)}deg)` }], o);
+  fx.querySelector('.bf-hop').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)', offset: .25 }, { transform: 'translateY(0)', offset: .5 },
+    { transform: 'translateY(-14px)', offset: .75 }, { transform: 'translateY(0)' }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
+  sh.animate(move, o);
+  setTimeout(() => { swapView(v, dir); scrollTo({ top: 0, behavior: 'instant' }); }, D * .5);
+  setTimeout(() => fx.remove(), D + 60);
+}
+function show(v) {
+  const dir = Math.sign(VIEWS.indexOf(v) - VIEWS.indexOf(state.view));
+  if (!dir || document.getElementById('ballfx')) return swapView(v, dir);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return swapView(v, dir);
+  ballWipe(v, dir);
 }
 
 /* ---------- eventos ---------- */
