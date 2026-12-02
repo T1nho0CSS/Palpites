@@ -10,7 +10,7 @@
 <link rel="preconnect" href="icons/Bola de Futebol Neon Azul.png">
 <link rel="preconnect" href="icons/" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -28,27 +28,66 @@
 </head>
 <body>
 <div id="intro" aria-hidden="true">
-  <div class="iflag">
-    <div class="fl" id="fl">
-      <div class="fl-in">
-        <span class="ilogo"><span class="ib"></span></span>
-        <span class="itxt"><b>APITO</b><em>INICIAL</em></span>
-      </div>
-    </div>
-    <p class="itag">Brasileirão 2026 · entre amigos</p>
-  </div>
+  <div class="iflag"><canvas id="flc"></canvas><p class="itag">Brasileirão 2026 · entre amigos</p></div>
 </div>
 <script>
 (function () {
   var box = document.getElementById('intro'); if (!box) return;
-  if (document.documentElement.classList.contains('no-intro')) { box.remove(); return; }
-  var N = 28, fl = document.getElementById('fl'), pre = '';
-  for (var k = 0; k < N; k++) pre += '<i style="--x:' + (k / (N - 1) * 100).toFixed(2) + '%;--d:' + k + '"></i>';
-  fl.insertAdjacentHTML('afterbegin', pre);
-  document.documentElement.classList.add('intro-on');
+  var root = document.documentElement;
+  if (root.classList.contains('no-intro')) { box.remove(); return; }
+  var cv = document.getElementById('flc'), ctx = cv.getContext && cv.getContext('2d');
+  if (!ctx) { box.remove(); return; }
+  var W = Math.round(Math.min(innerWidth * .84, 600)), H = Math.round(W * .4), pad = Math.round(H * .16), PW = 9,
+      dpr = Math.min(window.devicePixelRatio || 1, 2), CW = W + PW + 4, CH = H + pad * 2;
+  cv.width = CW * dpr; cv.height = CH * dpr; cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
+  var off = document.createElement('canvas'); off.width = Math.round(W * dpr); off.height = Math.round(H * dpr);
+  var o = off.getContext('2d'), FONT = '"Barlow Condensed","Arial Narrow",Arial,sans-serif';
+  function spaced(txt, x, y, sp) { for (var k = 0; k < txt.length; k++) { o.fillText(txt[k], x, y); x += o.measureText(txt[k]).width + sp; } }
+  function stripe(x, w, col) { var lean = H * .55; o.fillStyle = col; o.beginPath(); o.moveTo(x + lean, 0); o.lineTo(x + lean + w, 0); o.lineTo(x + w, H); o.lineTo(x, H); o.closePath(); o.fill(); }
+  function art(t) {
+    o.setTransform(dpr, 0, 0, dpr, 0, 0); o.clearRect(0, 0, W, H);
+    var g = o.createLinearGradient(0, 0, W, H * .7);
+    g.addColorStop(0, '#071443'); g.addColorStop(.38, '#1d4ed8'); g.addColorStop(.66, '#3b78ff'); g.addColorStop(1, '#9dbcff');
+    o.fillStyle = g; o.fillRect(0, 0, W, H);
+    stripe(W * .70, W * .05, '#fff'); stripe(W * .78, W * .016, 'rgba(255,255,255,.6)');
+    var s = H * .38, lx = W * .1, ly = (H - s) / 2, r = s * .2;
+    o.fillStyle = 'rgba(255,255,255,.16)'; o.strokeStyle = 'rgba(255,255,255,.42)'; o.lineWidth = 2;
+    o.beginPath(); o.moveTo(lx + r, ly); o.arcTo(lx + s, ly, lx + s, ly + s, r); o.arcTo(lx + s, ly + s, lx, ly + s, r); o.arcTo(lx, ly + s, lx, ly, r); o.arcTo(lx, ly, lx + s, ly, r); o.closePath(); o.fill(); o.stroke();
+    var p = Math.max(0, Math.min(1, (t - .35) / 1.7)), e = 1 - Math.pow(1 - p, 3), br = s * .31;
+    o.save(); o.translate(lx + s / 2, ly + s / 2); o.rotate((e - 1) * Math.PI * 2); o.scale(.4 + .6 * e, .4 + .6 * e); o.globalAlpha = e; o.fillStyle = '#fff';
+    o.beginPath(); o.arc(0, 0, br * .3, 0, 7); o.fill();
+    for (var k = 0; k < 4; k++) { var a0 = (-70 + 90 * k) * Math.PI / 180; o.beginPath(); o.moveTo(0, 0); o.arc(0, 0, br, a0, a0 + 43.2 * Math.PI / 180); o.closePath(); o.fill(); }
+    o.restore();
+    var tx = lx + s + W * .04;
+    o.shadowColor = 'rgba(0,0,0,.35)'; o.shadowBlur = 8; o.shadowOffsetY = 3; o.textBaseline = 'alphabetic';
+    o.fillStyle = '#fff'; o.font = '800 ' + Math.round(H * .31) + 'px ' + FONT; spaced('APITO', tx, H * .52, 2);
+    o.fillStyle = '#d6e4ff'; o.font = '800 ' + Math.round(H * .165) + 'px ' + FONT; spaced('INICIAL', tx + 2, H * .52 + H * .19, H * .03);
+    o.shadowColor = 'transparent';
+  }
+  var S = Math.max(70, Math.round(W / 3.2)), sw = W / S, A = H * .055, t0 = performance.now(), done = false, raf = 0;
+  function frame(now) {
+    if (done) return;
+    var t = (now - t0) / 1000; art(t);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, CW, CH);
+    for (var i = 0; i < S; i++) {
+      var u = i / S, amp = A * Math.pow(u, .85), ph = u * 7 - t * 5.2,
+          y = pad + amp * Math.sin(ph) + amp * .28 * Math.sin(ph * 2.2 + 1), x = PW + i * sw;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(off, Math.floor(i * sw * dpr), 0, Math.ceil(sw * dpr) + 2, off.height, x, y, sw + 1.2, H);
+      var sh = Math.cos(ph) * (amp / A) * .3; ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = sh > 0 ? 'rgba(0,0,0,' + sh.toFixed(3) + ')' : 'rgba(255,255,255,' + (-sh * .7).toFixed(3) + ')';
+      ctx.fillRect(x, y, sw + .4, H);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    var pg = ctx.createLinearGradient(0, 0, PW, 0); pg.addColorStop(0, '#f4f7ff'); pg.addColorStop(.5, '#b9c7e6'); pg.addColorStop(1, '#6f82b0');
+    ctx.fillStyle = pg; ctx.fillRect(0, pad - H * .1, PW, H * 1.22);
+    ctx.beginPath(); ctx.arc(PW / 2, pad - H * .1, PW * .75, 0, 7); ctx.fill();
+    raf = requestAnimationFrame(frame);
+  }
+  root.classList.add('intro-on');
   try { sessionStorage.setItem('apito.intro', '1'); } catch (e) {}
-  var done = false;
-  function end() { if (done) return; done = true; document.documentElement.classList.remove('intro-on'); box.remove(); }
+  raf = requestAnimationFrame(frame);
+  function end() { if (done) return; done = true; cancelAnimationFrame(raf); root.classList.remove('intro-on'); box.remove(); }
   box.addEventListener('click', function () { box.classList.add('out'); setTimeout(end, 260); });
   setTimeout(end, 3100);   // garantia: nunca trava o site
 })();
@@ -89,12 +128,12 @@
   <section id="v-grupos" hidden></section>
 </main>
 
-<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 24</p></footer>
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 25</p></footer>
 <div id="hmenu" class="hmenu" role="menu" hidden>
   <button data-view="jogos" role="menuitem">⚽ Jogos</button>
   <button data-view="class" role="menuitem">📊 Classificação</button>
   <button data-view="art" role="menuitem">🥇 Artilharia</button>
 </div>
-<script src="script.js?v=24"></script>
+<script src="script.js?v=25"></script>
 </body>
 </html>
