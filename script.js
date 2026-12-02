@@ -17,6 +17,11 @@ const FB_CFG = {
    Palmeiras foi campeão da Libertadores, então a vaga dele foi repassada: 1º ao 5º vão direto à fase de grupos
    e 6º e 7º à fase preliminar (G7). Se o Grêmio, que tem vaga pela Copa do Brasil, cair para a Série B,
    a vaga volta para o Brasileirão e vira G8. Para a próxima temporada, ajuste os números abaixo. */
+/* Palpites da temporada: fecham no apito do 1º jogo. Para testar/usar em outra data, coloque aqui uma data
+   (ex.: '2027-04-10T16:00:00-03:00'). Os pontos só entram no ranking quando todos os jogos terminarem. */
+const SEASON_LOCK = null;
+const SEASON_PTS = { champ: 10, rel: 3, scorer: 5 };   // campeão · cada rebaixado certo (são 4) · artilheiro
+
 const VAGAS = { grupos: 5, prelim: 2, sula: 6 };
 const LIBERA_VAGA_SE_CAIR = ['gremio'];
 
@@ -32,6 +37,8 @@ const state = {
   token: store.get('token', ''),
   tbl: store.get('tbl', null),        // classificação oficial (classificacao.json)
   me: store.get('me', null),          // {id, name}
+  scorers: store.get('scorers', []),  // artilharia (artilharia.json)
+  pendingTeam: '',
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
   round: 0, who: '', team: store.get('team', ''), view: 'inicio', loading: false
@@ -136,6 +143,17 @@ async function fetchTable() {
     if (rows.length) { state.tbl = rows; store.set('tbl', rows); }
   } catch {}
 }
+async function fetchScorers() {
+  let list = null;
+  try { const r = await fetch('artilharia.json?' + Date.now()); if (r.ok) { const j = await r.json(); list = Array.isArray(j) ? j : j.scorers; } } catch {}
+  if (!list && state.token) {
+    try { const r = await fetch(API.replace('/matches?', '/scorers?limit=30&'), { headers: { 'X-Auth-Token': state.token } }); if (r.ok) list = (await r.json()).scorers; } catch {}
+  }
+  if (!list?.length) return false;
+  state.scorers = list.map(x => ({ name: x.player?.name || '', team: x.team?.shortName || x.team?.name || '', crest: x.team?.crest || '',
+    played: x.playedMatches ?? null, goals: x.goals ?? 0, assists: x.assists ?? 0, pens: x.penalties ?? 0 }));
+  store.set('scorers', state.scorers); return true;
+}
 function computeTable() { // plano B: calcula pelos resultados quando não há classificacao.json
   const m = new Map();
   const row = (n, c) => { if (!m.has(n)) m.set(n, { name: n, crest: c, j: 0, v: 0, e: 0, d: 0, gp: 0, gc: 0, pts: 0 }); return m.get(n); };
@@ -151,10 +169,10 @@ function computeTable() { // plano B: calcula pelos resultados quando não há c
 async function bootstrap(force) {
   if (state.loading) return;
   if (games().length && !state.round) state.round = currentRound();
-  if (!force && games().length && Date.now() - state.all.ts < 10 * 60e3) { setStatus(''); return render(); }
+  if (!force && games().length && Date.now() - state.all.ts < 10 * 60e3) { setStatus(''); fetchScorers().then(ok => ok && renderSafe()); return render(); }
   state.loading = true; setStatus('Carregando jogos…');
   try {
-    const ok = await fetchGames();
+    const ok = await fetchGames(); await fetchScorers();
     if (ok) { state.round = state.round || currentRound();
       setStatus(`Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} <button onclick="bootstrap(true)">Atualizar</button>`); }
     else setStatus('');
@@ -196,9 +214,9 @@ function groupPicks(g) {
     const pt = points(p.picks[g.id], g);
     return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
 }
-function picksPanel(r) {
+function picksPanel(r, cx = medalCtx()) {
   const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
-  return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${teamBadge(r)}Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
+  return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${teamBadge(r)}Palpites de ${esc(r.name)}</h3>${medalsGrid(r, cx)}${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
     return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
@@ -209,7 +227,7 @@ setInterval(() => document.querySelectorAll('.cd').forEach(e => { const w = +e.d
 const skel = () => '<div class="grid">' + Array.from({ length: 6 }, (_, i) => `<div class="game sk" style="--i:${i}"><div class="sk-l"></div><div class="sk-b"></div></div>`).join('') + '</div>';
 const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.remove('anim'); void m.offsetWidth; m.classList.add('anim');
   clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 1300); };
-function setPts() { const pm = $('#pts-me'), tx = total(myPicks()) + ' pts';
+function setPts() { const pm = $('#pts-me'), tx = (mine() ? ptsOf(mine()) : 0) + ' pts';
   if (pm.textContent !== tx) { pm.textContent = tx; pm.classList.remove('bump'); void pm.offsetWidth; pm.classList.add('bump'); } }
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
@@ -296,6 +314,138 @@ function renderClass() {
     <p style="color:var(--mute);font-size:13px;margin:0">As vagas ainda podem mudar com a Copa do Brasil. ${official ? 'Fonte: football-data.org.' : 'Tabela calculada pelos resultados dos jogos.'}</p>`;
 }
 
+/* ---------- temporada (campeão, rebaixados, artilheiro) ---------- */
+const seasonLock = () => SEASON_LOCK ? Date.parse(SEASON_LOCK) : (games().length ? Math.min(...games().map(g => g.when)) : Infinity);
+const seasonOpen = () => Date.now() < seasonLock();
+const seasonDone = () => games().length > 0 && games().every(g => g.done);
+function seasonNow() {
+  const rows = [...(state.tbl?.length ? state.tbl : computeTable())].sort((a, b) => a.pos - b.pos);
+  if (!rows.length) return null;
+  const mx = Math.max(0, ...state.scorers.map(x => x.goals));
+  return { champ: rows[0].name, rel: rows.slice(-4).map(r => r.name), scorers: mx ? state.scorers.filter(x => x.goals === mx).map(x => x.name) : [] };
+}
+function seasonHit(p, res = seasonNow()) {
+  const q = p.season; if (!q || !res) return null;
+  return { champ: q.champ === res.champ, rel: (q.rel || []).map(t => res.rel.includes(t)), scorer: !!q.scorer && res.scorers.some(n => plain(n) === plain(q.scorer)) };
+}
+function seasonPts(p) {
+  if (!seasonDone()) return 0; const h = seasonHit(p); if (!h) return 0;
+  return (h.champ ? SEASON_PTS.champ : 0) + h.rel.filter(Boolean).length * SEASON_PTS.rel + (h.scorer ? SEASON_PTS.scorer : 0);
+}
+const ptsOf = p => total(p.picks) + seasonPts(p);
+
+/* ---------- medalhas ---------- */
+function medalCtx() {
+  const ps = Object.values(state.players), done = games().filter(g => g.done).sort((a, b) => a.when - b.when), rate = {};
+  done.forEach(g => { const pk = ps.filter(p => p.picks[g.id]), ok = pk.filter(p => points(p.picks[g.id], g) > 0).length; rate[g.id] = { n: pk.length, f: pk.length ? ok / pk.length : 1 }; });
+  const byRound = {}; games().forEach(g => (byRound[g.round] ||= []).push(g));
+  const doneRounds = Object.values(byRound).filter(l => l.length && l.every(g => g.done)), roundWin = {};
+  doneRounds.forEach(l => { const sc = ps.map(p => ({ id: p.id, s: l.reduce((a, g) => a + (points(p.picks[g.id], g) || 0), 0) })), mx = Math.max(0, ...sc.map(x => x.s));
+    if (mx > 0) sc.filter(x => x.s === mx).forEach(x => roundWin[x.id] = (roundWin[x.id] || 0) + 1); });
+  const tot = ps.map(p => ({ id: p.id, s: ptsOf(p) })), mxp = Math.max(0, ...tot.map(x => x.s));
+  return { ps, done, rate, doneRounds, roundWin, leaders: new Set(mxp > 0 ? tot.filter(x => x.s === mxp).map(x => x.id) : []) };
+}
+function medalsOf(p, cx) {
+  let ex = 0, hot = 0, bestHot = 0, cold = 0, bestCold = 0, zebra = 0, full = 0, gold = 0;
+  cx.done.forEach(g => {
+    const k = p.picks[g.id], pt = k ? points(k, g) : null;
+    if (pt === 3) ex++;
+    if (pt > 0) bestHot = Math.max(bestHot, ++hot); else hot = 0;
+    if (pt === 0) bestCold = Math.max(bestCold, ++cold); else cold = 0;
+    const r = cx.rate[g.id]; if (pt > 0 && r.n >= 4 && r.f <= .25) zebra++;
+  });
+  cx.doneRounds.forEach(l => { if (l.every(g => p.picks[g.id])) { full++; if (l.every(g => points(p.picks[g.id], g) > 0)) gold++; } });
+  const prof = seasonDone() && seasonHit(p)?.champ ? 1 : 0;
+  return [
+    { id: 'crav', ico: '🎯', name: 'Cravador', desc: 'Cravar 5 placares', v: ex, goal: 5 },
+    { id: 'sniper', ico: '🏹', name: 'Sniper', desc: 'Cravar 15 placares', v: ex, goal: 15 },
+    { id: 'fogo', ico: '🔥', name: 'Em chamas', desc: 'Pontuar em 5 jogos seguidos', v: bestHot, goal: 5 },
+    { id: 'zebra', ico: '🦓', name: 'Vidente da zebra', desc: 'Acertar 2 zebras (resultado que só 1 em cada 4 acertou)', v: zebra, goal: 2 },
+    { id: 'rei', ico: '👑', name: 'Rei da rodada', desc: 'Ganhar uma rodada completa', v: cx.roundWin[p.id] || 0, goal: 1 },
+    { id: 'ouro', ico: '⭐', name: 'Rodada de ouro', desc: 'Acertar o resultado de todos os jogos de uma rodada', v: gold, goal: 1 },
+    { id: 'assiduo', ico: '📅', name: 'Assíduo', desc: 'Palpitar todos os jogos de 5 rodadas', v: full, goal: 5 },
+    { id: 'lider', ico: '🥇', name: 'Líder', desc: 'Estar em 1º no ranking agora', v: cx.leaders.has(p.id) ? 1 : 0, goal: 1 },
+    { id: 'profeta', ico: '🔮', name: 'Profeta', desc: 'Acertar o campeão da temporada', v: prof, goal: 1 },
+    { id: 'gelo', ico: '🧊', name: 'Pé frio', desc: 'Errar 5 jogos seguidos (zoeira)', v: bestCold, goal: 5 }
+  ].map(m => ({ ...m, ok: m.v >= m.goal }));
+}
+function medalChips(p, cx) {
+  const ok = medalsOf(p, cx).filter(m => m.ok); if (!ok.length) return '';
+  return `<span class="mdls">${ok.slice(0, 4).map(m => `<i title="${esc(m.name)}">${m.ico}</i>`).join('')}${ok.length > 4 ? `<small>+${ok.length - 4}</small>` : ''}</span>`;
+}
+function medalsGrid(p, cx) {
+  return `<div class="medals">${medalsOf(p, cx).map((m, i) => `<div class="medal ${m.ok ? 'on' : 'off'}" style="--i:${i}"><span class="mi">${m.ico}</span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small>
+    <div class="mp"><i style="width:${Math.min(100, Math.round(m.v / m.goal * 100))}%"></i></div><em>${Math.min(m.v, m.goal)}/${m.goal}</em></div>`).join('')}</div>`;
+}
+function toast(html) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = html; document.body.appendChild(t);
+  navigator.vibrate?.([30, 40, 30]); setTimeout(() => t.remove(), 5000);
+}
+function medalToast() {
+  const p = mine(); if (!p || !state.cloudOn || !games().some(g => g.done)) return;
+  const cx = medalCtx(), all = medalsOf(p, cx), ok = all.filter(m => m.ok).map(m => m.id), key = 'medals.' + p.id, old = store.get(key, null);
+  store.set(key, ok); if (old === null) return;
+  const nw = all.filter(m => m.ok && !old.includes(m.id)); if (nw.length) toast(`<span>${nw[0].ico}</span><div><small>Nova medalha!</small><b>${esc(nw[0].name)}</b></div>`);
+}
+
+/* ---------- artilharia ---------- */
+function countUp(root = document) {
+  const anim = $('main').classList.contains('anim');
+  root.querySelectorAll('.cnt').forEach(el => { const to = +el.dataset.to; if (!anim || !to) return el.textContent = to;
+    const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+}
+function renderArt() {
+  const box = $('#v-art'), L = state.scorers;
+  if (!L.length) { box.innerHTML = `<div class="empty">Artilharia ainda não carregada.<br><small style="color:var(--mute)">O site procura o arquivo <b>artilharia.json</b> (gerado pelo robô do GitHub) ou usa a chave da API, se você tiver salvado uma na aba Jogos.</small></div>`; return; }
+  const mx = Math.max(...L.map(x => x.goals)) || 1, fav = favTeam()?.[0], pos = x => L.findIndex(y => y.goals === x.goals) + 1;
+  const pod = [1, 0, 2].filter(i => L[i]).map(i => { const x = L[i];
+    return `<div class="pod pod${i + 1}" style="--i:${i}"><span class="pm">${['🥇', '🥈', '🥉'][i]}</span>${badge(x.crest, 'big')}<b>${esc(x.name)}</b><small>${esc(x.team)}</small><strong class="cnt" data-to="${x.goals}">0</strong><span>gols</span></div>`; }).join('');
+  const rest = L.slice(3);
+  box.innerHTML = `<div class="podium">${pod}</div>
+    ${rest.length ? `<div class="panel" style="padding:6px 10px"><ul class="alist">${rest.map((x, i) => `<li class="arow ${x.team === fav ? 'fav' : ''}" style="--i:${Math.min(i, 20)};--w:${(x.goals / mx).toFixed(3)}">
+      <span class="rk">${pos(x)}</span>${badge(x.crest, 'mini')}<div class="an"><b>${esc(x.name)}</b><small>${esc(x.team)}${x.played != null ? ' · ' + x.played + ' jogos' : ''}</small><div class="abar"><i></i></div></div>
+      <div class="ag"><b>${x.goals}</b><small>${x.assists} ast · ${x.pens} pên</small></div></li>`).join('')}</ul></div>` : ''}
+    <p style="color:var(--mute);font-size:13px;margin:6px 0 0">Fonte: football-data.org. Os palpites de artilheiro da aba Temporada contam com esta lista.</p>`;
+  countUp(box);
+}
+
+/* ---------- aba Temporada ---------- */
+function renderTemp() {
+  const box = $('#v-temp'), ts = teams();
+  if (!ts.length) { box.innerHTML = '<div class="empty">Carregando times…</div>'; return; }
+  const open = seasonOpen(), lock = seasonLock(), me = mine(), res = seasonNow(), done = seasonDone(), q = me?.season || {};
+  const crest = n => (ts.find(t => t[0] === n) || [])[1], chip = n => n ? `<span class="tn">${badge(crest(n), 'mini')}${esc(n)}</span>` : '—';
+  const opt = (sel, ph) => `<option value="">${ph}</option>` + ts.map(([n]) => `<option ${n === sel ? 'selected' : ''}>${esc(n)}</option>`).join('');
+  const ok = v => v ? ' <b class="okm" title="Está valendo agora">✓</b>' : '';
+  const when = Number.isFinite(lock) ? (open ? `— <em class="cd" data-when="${lock}">${left(lock)}</em> (${fmt(lock)})` : `— fechou em ${fmt(lock)}`) : '';
+  const head = `<div class="panel"><h3 style="margin:0 0 6px">🏆 Palpites da temporada</h3>
+    <p style="margin:0 0 8px;color:var(--mute)">Chute o final do campeonato antes de a bola rolar. ${when}</p>
+    <div class="rules sp"><div><b>${SEASON_PTS.champ} pts</b><span>Campeão</span></div><div><b>${SEASON_PTS.rel} pts</b><span>Cada rebaixado certo (são 4)</span></div><div><b>${SEASON_PTS.scorer} pts</b><span>Artilheiro</span></div></div>
+    <p style="margin:10px 0 0;color:var(--mute);font-size:14px">Os pontos entram no ranking quando o campeonato terminar${done ? ' (já terminou!)' : ''}.</p></div>`;
+  let mid = '';
+  if (!state.me) mid = `<div class="panel">Entre no bolão para fazer seus palpites da temporada. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>`;
+  else if (open) mid = `<div class="panel sform"><label for="s-champ">🏆 Campeão</label><select id="s-champ">${opt(q.champ, 'Escolha o campeão')}</select>
+    <label style="margin-top:10px">⬇ Os 4 rebaixados</label><div class="s4">${[0, 1, 2, 3].map(i => `<select id="s-rel${i}" aria-label="Rebaixado ${i + 1}">${opt(q.rel?.[i], 'Rebaixado ' + (i + 1))}</select>`).join('')}</div>
+    <label for="s-scorer" style="margin-top:10px">⚽ Artilheiro</label><input type="text" id="s-scorer" list="s-list" maxlength="40" placeholder="Nome do jogador" autocomplete="off" value="${esc(q.scorer || '')}">
+    <datalist id="s-list">${state.scorers.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+    <div class="acts"><button class="btn" id="s-save">${me?.season ? 'Atualizar palpites' : 'Salvar palpites da temporada'}</button></div><p id="s-msg" style="color:var(--bad);margin:8px 0 0"></p></div>`;
+  else if (me?.season) { const h = seasonHit(me, res) || { rel: [] };
+    mid = `<div class="panel"><h3 style="margin:0 0 8px">Seus palpites</h3><div class="sbox">${sumRow(me, chip, ok, h)}</div></div>`; }
+  else mid = `<div class="panel">Você não fez palpites da temporada, e o prazo já passou.</div>`;
+  let crowd;
+  const withS = Object.values(state.players).filter(p => p.season);
+  if (open) crowd = `<div class="panel" style="color:var(--mute)">🙈 Os palpites da galera aparecem quando fechar. Até agora, <b>${withS.length}</b> ${withS.length === 1 ? 'pessoa palpitou' : 'pessoas palpitaram'}.</div>`;
+  else crowd = `<div class="panel" style="overflow-x:auto"><h3 style="margin:0 0 8px">Palpites da galera</h3>${withS.length ? `<table><thead><tr><th>Nome</th><th>Campeão</th><th>Rebaixados</th><th>Artilheiro</th><th class="n">Pts</th></tr></thead><tbody>${withS.map((p, i) => { const h = seasonHit(p, res) || { rel: [] };
+    return `<tr style="--i:${i}" class="${p.id === state.me?.id ? 'me' : ''}"><td><span class="tn">${teamBadge(p)}${esc(p.name)}</span></td><td>${chip(p.season.champ)}${ok(h.champ)}</td>
+      <td><div class="sr">${(p.season.rel || []).map((t, k) => `<span>${chip(t)}${ok(h.rel[k])}</span>`).join('')}</div></td><td>${esc(p.season.scorer || '—')}${ok(h.scorer)}</td><td class="n big">${done ? seasonPts(p) : '—'}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Ninguém fez palpites da temporada.</div>'}</div>`;
+  const now = res ? `<div class="panel"><h3 style="margin:0 0 8px">Como está agora</h3><div class="sbox"><div><small>Líder</small>${chip(res.champ)}</div><div><small>Zona de rebaixamento</small><div class="sr">${res.rel.map(t => `<span>${chip(t)}</span>`).join('')}</div></div><div><small>Artilheiro</small>${res.scorers.length ? esc(res.scorers.join(', ')) : '—'}</div></div></div>` : '';
+  box.innerHTML = head + mid + crowd + now;
+}
+function sumRow(p, chip, ok, h) {
+  return `<div><small>Campeão</small>${chip(p.season.champ)}${ok(h.champ)}</div><div><small>Rebaixados</small><div class="sr">${(p.season.rel || []).map((t, k) => `<span>${chip(t)}${ok(h.rel[k])}</span>`).join('')}</div></div><div><small>Artilheiro</small>${esc(p.season.scorer || '—')}${ok(h.scorer)}</div>`;
+}
+
 function loginPanel() {
   if (state.me) return `<div class="panel">Você está como <b>${esc(state.me.name)}</b>.<label style="margin-top:10px">Seu time do coração</label>${favSelect('Escolher meu time ♥')}
     <div class="acts"><button class="btn ghost" id="logout">Sair</button></div></div>`;
@@ -309,14 +459,15 @@ function loginPanel() {
     <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
 }
 function renderRanking() {
-  const rows = Object.values(state.players).map(p => ({ ...p, pts: total(p.picks), ...stats(p.picks) }))
+  const cx = medalCtx();
+  const rows = Object.values(state.players).map(p => ({ ...p, pts: ptsOf(p), ...stats(p.picks) }))
     .sort((a, b) => b.pts - a.pts || b.ex - a.ex || a.name.localeCompare(b.name));
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${medalChips(r, cx)}</span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
-  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
+  <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel, cx) : mine() ? `<div class="panel"><h3 class="tn" style="margin:0 0 8px">🏅 Minhas medalhas</h3>${medalsGrid(mine(), cx)}</div>` : ''}`;
 }
 
 /* ---------- time do coração ---------- */
@@ -374,7 +525,7 @@ function renderInicio() {
     ? '<button class="btn big" data-view="jogos">Fazer meus palpites</button><button class="btn big out" data-view="ranking">Ver ranking</button>'
     : '<button class="btn big" data-view="ranking">Entrar no bolão</button><button class="btn big out" data-view="jogos">Ver jogos</button>';
   const up = games().filter(g => !g.done && g.when > now).sort((a, b) => a.when - b.when), nx = up[0];
-  const ps = Object.values(state.players).map(p => ({ name: p.name, pts: total(p.picks) })).sort((a, b) => b.pts - a.pts), top = ps[0];
+  const ps = Object.values(state.players).map(p => ({ name: p.name, pts: ptsOf(p) })).sort((a, b) => b.pts - a.pts), top = ps[0];
   const tick = up.slice(0, 8).map(g => `<span>${esc(g.home)} <b>×</b> ${esc(g.away)} · ${fmt(g.when)}</span>`).join('');
   const ft = favTeam(), fn = ft && up.find(g => g.home === ft[0] || g.away === ft[0]);
   const ng = fn || nx, ngLabel = fn ? `Próximo jogo do ${esc(ft[0])}` : 'Próximo jogo';
@@ -399,18 +550,20 @@ function renderInicio() {
 }
 
 function render() {
-  setPts();
+  setPts(); try { medalToast(); } catch {}
   if (state.view === 'inicio') renderInicio();
   else if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
   else if (state.view === 'class') renderClass();
+  else if (state.view === 'art') renderArt();
+  else if (state.view === 'temp') renderTemp();
   else renderRanking();
 }
 function renderSafe() { // não apaga o que a pessoa está digitando
   if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
-const VIEWS = ['inicio', 'jogos', 'times', 'class', 'ranking'];
+const VIEWS = ['inicio', 'jogos', 'times', 'class', 'art', 'temp', 'ranking'];
 function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -460,6 +613,17 @@ document.addEventListener('click', async e => {
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); play(); return render(); }
+  if (t.id === 's-save') {
+    const champ = $('#s-champ').value, rel = [0, 1, 2, 3].map(i => $('#s-rel' + i).value), scorer = $('#s-scorer').value.trim().slice(0, 40), msg = $('#s-msg');
+    if (!seasonOpen()) return render();
+    if (!champ || rel.some(x => !x)) { msg.textContent = 'Escolha o campeão e os 4 rebaixados.'; return; }
+    if (new Set(rel).size < 4) { msg.textContent = 'Os 4 rebaixados precisam ser times diferentes.'; return; }
+    if (rel.includes(champ)) { msg.textContent = 'O campeão não pode estar entre os rebaixados.'; return; }
+    const season = { champ, rel, scorer }; t.disabled = true; t.textContent = 'Salvando…';
+    try { await cloud.meta(state.me.id, { season }); (state.players[state.me.id] ||= { id: state.me.id, name: state.me.name, picks: {} }).season = season; t.textContent = 'Salvo ✓'; t.classList.add('pop'); navigator.vibrate?.(30); }
+    catch (err) { msg.textContent = cloudMsg(err); t.disabled = false; t.textContent = 'Tentar de novo'; return; }
+    return setTimeout(render, 900);
+  }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
   if (t.id === 'logout') { state.me = null; state.pendingTeam = ''; store.set('me', null); return render(); }
   if (t.id === 'login') {
@@ -505,3 +669,10 @@ document.addEventListener('touchend', e => {
 play(); render();
 bootstrap();
 startCloud();
+/* ---------- app instalável (PWA) ---------- */
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('#install').hidden = false; });
+addEventListener('appinstalled', () => { installEv = null; $('#install').hidden = true; });
+$('#install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice.catch(() => {}); installEv = null; $('#install').hidden = true; };
+if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone)) $('#ioshint').hidden = false;
