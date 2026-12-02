@@ -153,7 +153,7 @@ async function bootstrap(force) {
       setStatus(`Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} <button onclick="bootstrap(true)">Atualizar</button>`); }
     else setStatus('');
   } catch (err) { setStatus(esc(err.message) + ' <button onclick="bootstrap(true)">Tentar de novo</button>'); }
-  state.loading = false; render();
+  state.loading = false; play(); render();
 }
 window.bootstrap = bootstrap;
 function setStatus(h) { $('#status').innerHTML = h; }
@@ -197,7 +197,15 @@ function picksPanel(r) {
     return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
 
-function card(g) {
+const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  return d ? `fecha em ${d}d ${h}h` : h ? `fecha em ${h}h ${m % 60}min` : `fecha em ${m}min`; };
+setInterval(() => document.querySelectorAll('.cd').forEach(e => { const w = +e.dataset.when; if (w <= Date.now()) renderSafe(); else e.textContent = left(w); }), 3e4);
+const skel = () => '<div class="grid">' + Array.from({ length: 6 }, (_, i) => `<div class="game sk" style="--i:${i}"><div class="sk-l"></div><div class="sk-b"></div></div>`).join('') + '</div>';
+const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.remove('anim'); void m.offsetWidth; m.classList.add('anim');
+  clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 1300); };
+function setPts() { const pm = $('#pts-me'), tx = total(myPicks()) + ' pts';
+  if (pm.textContent !== tx) { pm.textContent = tx; pm.classList.remove('bump'); void pm.offsetWidth; pm.classList.add('bump'); } }
+function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
@@ -207,16 +215,16 @@ function card(g) {
       </div>`;
   let foot;
   if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
-  else if (locked) foot = `<span>Jogo em andamento — palpites fechados${p ? ` (${p[0]} × ${p[1]})` : ''}</span>`;
-  else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'}</span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
-  return `<article class="game ${g.done ? 'done' : ''}">
+  else if (locked) foot = `<span><i class="dot"></i>Jogo em andamento — palpites fechados${p ? ` (${p[0]} × ${p[1]})` : ''}</span>`;
+  else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
+  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''}" style="--i:${Math.min(i, 14)}">
     <div class="meta"><span>Rodada ${g.round} · ${fmt(g.when)}</span><span>${esc(g.venue || '')}</span></div>
     <div class="row"><div class="tm">${badge(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away">${badge(g.ab)}<span>${esc(g.away)}</span></div></div>
     <div class="foot">${foot}</div>${groupPicks(g)}</article>`;
 }
 
 function renderJogos() {
-  if (!games().length) { $('#v-jogos').innerHTML = state.loading ? '<div class="empty">Carregando jogos…</div>' : tokenPanel(); return; }
+  if (!games().length) { $('#v-jogos').innerHTML = state.loading ? skel() : tokenPanel(); return; }
   const list = games().filter(g => g.round === state.round).sort((a, b) => a.when - b.when);
   const need = !state.me ? `<div class="panel">Entre no bolão para salvar seus palpites. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>` : '';
   $('#v-jogos').innerHTML = cloudBanner() + need + `<div class="bar">
@@ -262,7 +270,7 @@ function renderClass() {
   });
   $('#v-class').innerHTML = `<div class="panel" style="padding:6px 8px"><div style="overflow-x:auto"><table class="cls"><thead><tr>
     <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th></tr></thead><tbody>
-    ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}"><td class="n pos">${r.pos}${zi.cond(r.pos) ? '*' : ''}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}${next[r.name]?.away ? `<span class="fora" title="Próximo jogo fora de casa, contra ${esc(next[r.name].opp)}">FORA ${badge(next[r.name].ob, 'mini')}</span>` : ''}</span></td>
+    ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}" style="--i:${Math.min(r.pos - 1, 20)}"><td class="n pos">${r.pos}${zi.cond(r.pos) ? '*' : ''}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}${next[r.name]?.away ? `<span class="fora" title="Próximo jogo fora de casa, contra ${esc(next[r.name].opp)}">FORA ${badge(next[r.name].ob, 'mini')}</span>` : ''}</span></td>
     <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td></tr>`).join('')}
     </tbody></table></div></div>
     <ul class="legend"><li><i class="k-lib"></i>Libertadores (fase de grupos)</li><li><i class="k-pre"></i>Libertadores (fase preliminar)</li><li><i class="k-sul"></i>Sul-Americana</li><li><i class="k-z4"></i>Rebaixamento</li></ul>
@@ -289,24 +297,24 @@ function renderRanking() {
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}"><td>${i + 1}</td><td><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
 
 function render() {
-  $('#pts-me').textContent = total(myPicks()) + ' pts';
+  setPts();
   if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
   else if (state.view === 'class') renderClass();
   else renderRanking();
 }
 function renderSafe() { // não apaga o que a pessoa está digitando
-  if (document.activeElement?.matches?.('input,textarea,select')) { $('#pts-me').textContent = total(myPicks()) + ' pts'; return; }
+  if (document.activeElement?.matches?.('input,textarea,select')) { setPts(); return; }
   render();
 }
 function show(v) {
-  state.view = v;
+  state.view = v; play();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   ['jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
   render();
@@ -317,8 +325,8 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
-  if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); return render(); }
-  if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); return render(); }
+  if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
+  if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
   if (t.id === 'logout') { state.me = null; store.set('me', null); return render(); }
   if (t.id === 'login') {
@@ -336,20 +344,28 @@ document.addEventListener('click', async e => {
     if (g && Date.now() >= g.when) return render();
     const pick = [Math.max(0, +h | 0), Math.max(0, +a | 0)];
     t.disabled = true; t.textContent = 'Salvando…';
-    try { await cloud.save(state.me.id, { [id]: pick }); if (mine()) mine().picks[id] = pick; t.textContent = 'Salvo ✓'; }
+    try { await cloud.save(state.me.id, { [id]: pick }); if (mine()) mine().picks[id] = pick; t.textContent = 'Salvo ✓'; c.classList.add('flash'); t.classList.add('pop'); navigator.vibrate?.(30); }
     catch (err) { t.textContent = 'Erro ao salvar'; state.cloudErr = cloudMsg(err); }
     return setTimeout(render, 800);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'rsel') { state.round = +e.target.value; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
 $('#theme').onclick = () => {
   const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = n; store.set('theme', n); icon();
+  document.documentElement.dataset.theme = n; store.set('theme', n); icon(); $('#theme').animate([{ transform: 'rotate(-180deg) scale(.6)' }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(.3,1.4,.5,1)' });
 };
 const icon = () => $('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
 icon();
 
-render();
+let sx = 0, sy = 0;
+document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (state.view !== 'jogos' || !games().length || e.target.closest('input,select,.chips,.panel,details')) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+  if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  const d = dx < 0 ? 1 : -1; state.round = Math.min(ROUNDS, Math.max(1, state.round + d)); play(String(d)); render();
+}, { passive: true });
+play(); render();
 bootstrap();
 startCloud();
