@@ -654,7 +654,7 @@ button, select, .tile, .opt { touch-action: manipulation; -webkit-tap-highlight-
 }
 
 /* 10. ESCUDOS: nunca cortados, em qualquer tela ============================ */
-/* (o bug: ".tm span" valia também para o círculo .crest, que virava caixa com overflow:hidden e cortava o escudo) */
+/* (o bug: ".tm span" valia também para o círculo .crest; agora ele é um <div> e as regras do nome só pegam o texto) */
 .crest { display: grid; place-items: center; overflow: visible; flex: none; width: 52px; height: 52px; }
 .crest img, .tm .crest img { display: block; width: 34px; height: 34px; max-width: none; object-fit: contain; object-position: center; flex: none; }
 .mini, .tile img, .thead img.big, .pod img.big, .team img, .opt .mini { flex: none; max-width: none; object-fit: contain; object-position: center; aspect-ratio: 1 / 1; }
