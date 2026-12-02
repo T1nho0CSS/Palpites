@@ -68,7 +68,8 @@ function startCloud() {
   cloud.listen(list => {
     state.players = Object.fromEntries(list.map(p => [p.id, { ...p, picks: p.picks || {} }]));
     const mp = state.players[state.me?.id];
-    if (mp && (mp.team || '') !== (state.me.team || '')) { state.me.team = mp.team || ''; store.set('me', state.me); }
+    if (mp && state.me) { if (mp.team && !state.me.team) { state.me.team = mp.team; store.set('me', state.me); }
+      else if (state.me.team && mp.team !== state.me.team && !state.teamSync) { state.teamSync = 1; cloud.meta?.(state.me.id, { team: state.me.team }).catch(() => {}); } }
     state.cloudOn = true; state.cloudErr = ''; renderSafe();
   }, e => { state.cloudErr = cloudMsg(e); render(); })
     .catch(e => { state.cloudErr = cloudMsg(e); render(); });
@@ -249,8 +250,8 @@ function renderTimes() {
   if (!state.team || !ts.some(t => t[0] === state.team)) state.team = ts[0][0];
   const mineG = games().filter(g => g.home === state.team || g.away === state.team).sort((a, b) => a.when - b.when);
   const next = mineG.filter(g => !g.done), past = mineG.filter(g => g.done).reverse().slice(0, 5);
-  $('#v-times').innerHTML = `<div class="chips" role="tablist">${ts.map(([n, b]) =>
-    `<button class="team ${n === state.team ? 'on' : ''}" data-team="${esc(n)}">${badge(b)}${esc(n)}</button>`).join('')}</div>
+  $('#v-times').innerHTML = `<div class="uf-wrap">${teamGroups().map(([k, list]) => `<div class="uf"><h4>${esc(ufLabel(k))}</h4><div class="chips" role="tablist">${list.map(([n, b]) =>
+    `<button class="team ${n === state.team ? 'on' : ''}" data-team="${esc(n)}">${badge(b)}${esc(n)}</button>`).join('')}</div></div>`).join('')}</div>
     <h3>Próximos jogos do ${esc(state.team)}</h3>
     ${next.length ? `<div class="grid">${next.map(card).join('')}</div>` : '<div class="empty">Sem jogos futuros carregados.</div>'}
     ${past.length ? `<h3>Últimos resultados</h3><div class="grid">${past.map(card).join('')}</div>` : ''}`;
@@ -305,11 +306,39 @@ function renderRanking() {
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
 
+/* ---------- time do coração ---------- */
+const UFN = { RJ: 'Rio de Janeiro', SP: 'São Paulo', MG: 'Minas Gerais', RS: 'Rio Grande do Sul', BA: 'Bahia', CE: 'Ceará', PE: 'Pernambuco',
+  PR: 'Paraná', SC: 'Santa Catarina', PA: 'Pará', GO: 'Goiás', MT: 'Mato Grosso', DF: 'Distrito Federal', ES: 'Espírito Santo' };
+const TEAM_UF = [['flamengo', 'RJ'], ['fluminense', 'RJ'], ['botafogo', 'RJ'], ['vasco', 'RJ'], ['palmeiras', 'SP'], ['corinthians', 'SP'],
+  ['sao paulo', 'SP'], ['santos', 'SP'], ['bragantino', 'SP'], ['mirassol', 'SP'], ['ponte preta', 'SP'], ['guarani', 'SP'], ['novorizontino', 'SP'],
+  ['cruzeiro', 'MG'], ['america', 'MG'], ['mineiro', 'MG'], ['gremio', 'RS'], ['internacional', 'RS'], ['juventude', 'RS'], ['bahia', 'BA'],
+  ['vitoria', 'BA'], ['ceara', 'CE'], ['fortaleza', 'CE'], ['sport', 'PE'], ['nautico', 'PE'], ['santa cruz', 'PE'], ['coritiba', 'PR'],
+  ['parana', 'PR'], ['chapecoense', 'SC'], ['criciuma', 'SC'], ['avai', 'SC'], ['figueirense', 'SC'], ['remo', 'PA'], ['paysandu', 'PA'],
+  ['goias', 'GO'], ['vila nova', 'GO'], ['cuiaba', 'MT'], ['brasiliense', 'DF'], ['vitoria-es', 'ES']];
+function uf(name) { const p = plain(name);
+  if (p.includes('athletico')) return 'PR'; if (p.includes('goianiense')) return 'GO'; if (p.includes('atletico')) return 'MG';
+  const t = TEAM_UF.find(([k]) => p.includes(k)); return t ? t[1] : ''; }
+const ufLabel = k => UFN[k] ? `${UFN[k]} · ${k}` : 'Outros';
+function teamGroups() { const g = {}; teams().forEach(t => (g[uf(t[0])] ||= []).push(t));
+  return Object.keys(g).sort((a, b) => (a === '') - (b === '') || (UFN[a] || '').localeCompare(UFN[b] || '', 'pt')).map(k => [k, g[k]]); }
 const favTeam = () => { const t = state.me?.team; return t ? teams().find(x => x[0] === t) : null; };
-function favSelect(ph) { const ts = teams(); if (!ts.length) return '';
-  return `<select class="favsel" aria-label="Escolher meu time">${state.me?.team ? '<option value="">Sem time</option>' : `<option value="" selected>${ph}</option>`}${ts.map(([n]) => `<option ${n === state.me?.team ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`; }
+function favSelect(ph) { if (!teams().length) return ''; const f = favTeam();
+  return `<button class="favbtn" data-fav>${f ? `${badge(f[1], 'mini')}<span>${esc(f[0])}</span><small>trocar</small>` : `<span>${ph}</span>`}</button>`; }
+function openFav() {
+  if (!teams().length) return;
+  let d = $('#favdlg'); if (!d) { d = document.createElement('div'); d.id = 'favdlg'; d.className = 'modal'; document.body.appendChild(d); }
+  const cur = state.me?.team || '';
+  d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Escolher time do coração">
+    <div class="sh-top"><h3>Seu time do coração</h3><button class="x" data-close aria-label="Fechar">✕</button></div>
+    <div class="sh-body">${teamGroups().map(([k, list]) => `<h4>${esc(ufLabel(k))}</h4><div class="opts">${list.map(([n, b]) =>
+      `<button class="opt ${n === cur ? 'on' : ''}" data-pick="${esc(n)}">${badge(b, 'mini')}<span>${esc(n)}</span></button>`).join('')}</div>`).join('')}
+    ${cur ? '<p><button class="btn ghost" data-pick="">Remover meu time</button></p>' : ''}</div></div>`;
+  d.hidden = false; document.body.classList.add('noscroll');
+}
+function closeFav() { const d = $('#favdlg'); if (d) d.hidden = true; document.body.classList.remove('noscroll'); }
 function setFav(v) { if (!state.me) return; state.me.team = v; store.set('me', state.me); const m = mine(); if (m) m.team = v;
-  (cloud.meta ? cloud.meta(state.me.id, { team: v }) : Promise.resolve()).catch(e => { state.cloudErr = cloudMsg(e); render(); }); render(); }
+  if (cloud.meta) cloud.meta(state.me.id, { team: v }).catch(e => { state.cloudErr = cloudMsg(e) + ' (o time ficou salvo só neste aparelho)'; render(); });
+  render(); }
 
 function renderInicio() {
   const box = $('#v-inicio'), now = Date.now();
@@ -335,7 +364,7 @@ function renderInicio() {
       ? `<b class="tn">${badge(fn.hb, 'mini')}${esc(fn.home)} × ${esc(fn.away)}${badge(fn.ab, 'mini')}</b><span><em class="cd" data-when="${fn.when}">${left(fn.when)}</em> · ${fmt(fn.when)}</span>`
       : `<b class="tn">${badge(ft[1], 'mini')}${esc(ft[0])}</b><span>Sem jogos futuros</span>`}${favSelect('')}</div>`
     : `<div class="stat apito" style="--i:10"><small>Apito</small><b>Seu time aqui</b><span>${state.me ? 'Escolha o time do coração:' : 'Entre no bolão para escolher seu time.'}</span>${state.me ? favSelect('Escolher meu time ♥') : ''}</div>`;
-  $('#ini-dyn').innerHTML = `${tick ? `<div class="ticker" style="--i:4"><div>${tick}${tick}</div></div>` : ''}
+  $('#ini-dyn').innerHTML = `${cloudBanner()}${tick ? `<div class="ticker" style="--i:4"><div>${tick}${tick}</div></div>` : ''}
     <div class="stats">
       <div class="stat" style="--i:5"><small>Jogadores no bolão</small><b class="cnt" data-to="${ps.length}">0</b></div>
       <div class="stat" style="--i:6"><small>Líder agora</small><b>${top && top.pts ? esc(top.name) : '—'}</b>${top && top.pts ? `<span>${top.pts} pts</span>` : '<span>Ninguém pontuou ainda</span>'}</div>
@@ -374,6 +403,9 @@ function show(v) {
 /* ---------- eventos ---------- */
 document.addEventListener('click', async e => {
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.fav !== undefined) return openFav();
+  if (t.dataset.close !== undefined) return closeFav();
+  if (t.dataset.pick !== undefined) { setFav(t.dataset.pick); return closeFav(); }
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
@@ -400,8 +432,7 @@ document.addEventListener('click', async e => {
     return setTimeout(render, 800);
   }
 });
-document.addEventListener('change', e => { if (e.target.classList.contains('favsel')) return setFav(e.target.value);
-  if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
 $('#theme').onclick = () => {
   const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -411,6 +442,8 @@ const icon = () => $('#theme').textContent = document.documentElement.dataset.th
 icon();
 
 $('.brand').onclick = () => show('inicio');
+document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFav(); });
 let sx = 0, sy = 0;
 document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
