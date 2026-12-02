@@ -10,7 +10,7 @@
 <link rel="preconnect" href="icons/Bola de Futebol Neon Azul.png">
 <link rel="preconnect" href="icons/" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="style.css?v=24">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -18,8 +18,41 @@
     document.documentElement.dataset.theme = t;
   } catch (e) {}
 </script>
+<script>
+  // abertura: toca 1 vez por sessão (use ?intro na URL para ver de novo)
+  try {
+    var skip = sessionStorage.getItem('apito.intro') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (skip && location.search.indexOf('intro') < 0) document.documentElement.classList.add('no-intro');
+  } catch (e) {}
+</script>
 </head>
 <body>
+<div id="intro" aria-hidden="true">
+  <div class="iflag">
+    <div class="fl" id="fl">
+      <div class="fl-in">
+        <span class="ilogo"><span class="ib"></span></span>
+        <span class="itxt"><b>APITO</b><em>INICIAL</em></span>
+      </div>
+    </div>
+    <p class="itag">Brasileirão 2026 · entre amigos</p>
+  </div>
+</div>
+<script>
+(function () {
+  var box = document.getElementById('intro'); if (!box) return;
+  if (document.documentElement.classList.contains('no-intro')) { box.remove(); return; }
+  var N = 28, fl = document.getElementById('fl'), pre = '';
+  for (var k = 0; k < N; k++) pre += '<i style="--x:' + (k / (N - 1) * 100).toFixed(2) + '%;--d:' + k + '"></i>';
+  fl.insertAdjacentHTML('afterbegin', pre);
+  document.documentElement.classList.add('intro-on');
+  try { sessionStorage.setItem('apito.intro', '1'); } catch (e) {}
+  var done = false;
+  function end() { if (done) return; done = true; document.documentElement.classList.remove('intro-on'); box.remove(); }
+  box.addEventListener('click', function () { box.classList.add('out'); setTimeout(end, 260); });
+  setTimeout(end, 3100);   // garantia: nunca trava o site
+})();
+</script>
 <header class="top">
   <div class="brand"><span class="logo"><span class="ball" aria-hidden="true"></span></span><h1>Apito <b>Inicial</b></h1></div>
   <nav class="hnav" aria-label="Páginas do site">
@@ -56,12 +89,12 @@
   <section id="v-grupos" hidden></section>
 </main>
 
-<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 23</p></footer>
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 24</p></footer>
 <div id="hmenu" class="hmenu" role="menu" hidden>
   <button data-view="jogos" role="menuitem">⚽ Jogos</button>
   <button data-view="class" role="menuitem">📊 Classificação</button>
   <button data-view="art" role="menuitem">🥇 Artilharia</button>
 </div>
-<script src="script.js?v=23"></script>
+<script src="script.js?v=24"></script>
 </body>
 </html>
