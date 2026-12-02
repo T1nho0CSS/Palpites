@@ -686,3 +686,16 @@ button, select, .tile, .opt { touch-action: manipulation; -webkit-tap-highlight-
   background: var(--card); color: var(--ink); border: 1px solid var(--brand); font-weight: 600; font-size: 14px; text-align: center; box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .7); transition: opacity .25s, transform .25s; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.bad { border-color: var(--bad, #ff3b30); }
+
+/* Grupos */
+.gchip { flex: none; border: 1px solid var(--line); background: var(--field); color: var(--ink); border-radius: 99px; padding: 6px 14px; font-weight: 600; }
+.gchip small { opacity: .7; margin-left: 4px; }
+.gchip.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.ginfo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 10px; color: var(--mute); font-size: 14px; }
+.gcode { color: var(--ink); letter-spacing: 3px; font-size: 18px; }
+.ginfo .btn { display: inline-block; text-decoration: none; font-size: 14px; }
+.gnew summary { cursor: pointer; color: var(--mute); font-weight: 600; }
+.gnew[open] summary { margin-bottom: 10px; }
+.grow { display: flex; gap: 8px; }
+.grow input { flex: 1; min-width: 0; }
+#gcd { text-transform: uppercase; letter-spacing: 3px; }
