@@ -84,9 +84,11 @@ async function login(name, pin) {
   name = name.trim().slice(0, 20); const id = slug(name);
   if (!id || !/^\d{4}$/.test(pin)) throw new Error('Digite seu nome e um PIN de 4 números.');
   const ph = await hash(id + ':' + pin), ex = await cloud.get(id);
-  if (!ex) await cloud.create(id, { name, pin: ph, picks: {} });
+  const team = ex?.team || state.pendingTeam || '';
+  if (!ex) await cloud.create(id, { name, pin: ph, picks: {}, team });
   else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
-  state.me = { id, name: ex?.name || name, team: ex?.team || '' }; store.set('me', state.me);
+  else if (!ex.team && team) cloud.meta?.(id, { team }).catch(() => {});
+  state.me = { id, name: ex?.name || name, team }; store.set('me', state.me); state.pendingTeam = '';
   // envia para o banco os palpites que já estavam salvos neste aparelho
   const have = ex?.picks || {}, up = {}, ids = new Set(games().map(g => g.id));
   for (const [k, v] of Object.entries(store.get('picks', {})))
@@ -192,11 +194,11 @@ function groupPicks(g) {
   if (!all.length) return '';
   return `<details class="amigos"><summary>Palpites do grupo (${all.length})</summary><ul>${all.map(p => {
     const pt = points(p.picks[g.id], g);
-    return `<li><span>${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
+    return `<li><span class="tn">${teamBadge(p)}${esc(p.name)}${p.id === state.me?.id ? ' (você)' : ''}</span><b>${esc(p.picks[g.id][0])} × ${esc(p.picks[g.id][1])}</b>${pt === null ? '<span></span>' : `<span class="pts p${pt}">+${pt}</span>`}</li>`; }).join('')}</ul></details>`;
 }
 function picksPanel(r) {
   const list = games().filter(g => r.picks[g.id]).sort((a, b) => (a.done - b.done) || (a.done ? b.when - a.when : a.when - b.when));
-  return `<div class="panel"><h3 style="margin:0 0 8px">Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
+  return `<div class="panel"><h3 style="margin:0 0 8px" class="tn">${teamBadge(r)}Palpites de ${esc(r.name)}</h3>${list.length ? `<table><thead><tr><th>Jogo</th><th class="n">Palpite</th><th class="n">Real</th><th class="n">Pts</th></tr></thead><tbody>${list.map(g => {
     const p = r.picks[g.id], pt = points(p, g);
     return `<tr><td><span class="tn">${badge(g.hb, 'mini')}${esc(g.home)}</span> × <span class="tn">${esc(g.away)}${badge(g.ab, 'mini')}</span><br><small style="color:var(--mute)">Rodada ${g.round}</small></td><td class="n">${esc(p[0])} × ${esc(p[1])}</td><td class="n">${g.done ? g.hs + ' × ' + g.as : '—'}</td><td class="n">${pt === null ? '…' : '+' + pt}</td></tr>`; }).join('')}</tbody></table>` : '<div class="empty">Essa pessoa ainda não tem palpites.</div>'}</div>`;
 }
@@ -244,14 +246,24 @@ function teams() {
   games().forEach(g => { m.set(g.home, g.hb); m.set(g.away, g.ab); });
   return [...m].sort((a, b) => a[0].localeCompare(b[0], 'pt'));
 }
+function formDots(name, n = 5) {
+  const r = games().filter(g => g.done && (g.home === name || g.away === name)).sort((x, y) => y.when - x.when).slice(0, n).reverse();
+  return `<span class="form" aria-label="Últimos resultados">${r.map((g, i) => { const h = g.home === name, gf = h ? g.hs : g.as, ga = h ? g.as : g.hs, k = gf > ga ? 'w' : gf < ga ? 'l' : 'd';
+    return `<i class="f-${k}" style="--i:${i}" title="${esc(g.home)} ${g.hs} × ${g.as} ${esc(g.away)}">${k === 'w' ? 'V' : k === 'l' ? 'D' : 'E'}</i>`; }).join('')}</span>`;
+}
 function renderTimes() {
   const ts = teams();
   if (!ts.length) { $('#v-times').innerHTML = '<div class="empty">Carregando times…</div>'; return; }
   if (!state.team || !ts.some(t => t[0] === state.team)) state.team = ts[0][0];
   const mineG = games().filter(g => g.home === state.team || g.away === state.team).sort((a, b) => a.when - b.when);
   const next = mineG.filter(g => !g.done), past = mineG.filter(g => g.done).reverse().slice(0, 5);
-  $('#v-times').innerHTML = `<div class="uf-wrap">${teamGroups().map(([k, list]) => `<div class="uf"><h4>${esc(ufLabel(k))}</h4><div class="chips" role="tablist">${list.map(([n, b]) =>
-    `<button class="team ${n === state.team ? 'on' : ''}" data-team="${esc(n)}">${badge(b)}${esc(n)}</button>`).join('')}</div></div>`).join('')}</div>
+  const crest = ts.find(t => t[0] === state.team)[1], rows = state.tbl?.length ? state.tbl : computeTable(), tr = rows.find(r => r.name === state.team);
+  $('#v-times').innerHTML = `<div class="tpick" id="tpick">
+    <button class="tsel" data-tmenu aria-expanded="false" aria-label="Escolher time"><span class="burger"><i></i><i></i><i></i></span>${badge(crest, 'mini')}<b>${esc(state.team)}</b><small>Trocar time</small></button>
+    <div class="tmenu"><div class="tmenu-in"><div class="tgrid">${ts.map(([n, b], i) =>
+      `<button class="tile ${n === state.team ? 'on' : ''}" style="--i:${i}" data-team="${esc(n)}">${badge(b)}<span>${esc(n)}</span></button>`).join('')}</div></div></div></div>
+    <section class="thead">${badge(crest, 'big')}<div><h3>${esc(state.team)}</h3><p>${esc(ufLabel(uf(state.team)))}</p>${formDots(state.team)}</div>
+      ${tr ? `<div class="tstats"><b>${tr.pos}º</b><small>${tr.pts} pts · ${tr.v}V ${tr.e}E ${tr.d}D</small></div>` : ''}</section>
     <h3>Próximos jogos do ${esc(state.team)}</h3>
     ${next.length ? `<div class="grid">${next.map(card).join('')}</div>` : '<div class="empty">Sem jogos futuros carregados.</div>'}
     ${past.length ? `<h3>Últimos resultados</h3><div class="grid">${past.map(card).join('')}</div>` : ''}`;
@@ -273,9 +285,9 @@ function renderClass() {
     if (!next[g.away]) next[g.away] = { away: true, opp: g.home, ob: g.hb };
   });
   $('#v-class').innerHTML = `<div class="panel" style="padding:6px 8px"><div style="overflow-x:auto"><table class="cls"><thead><tr>
-    <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th></tr></thead><tbody>
+    <th class="n">#</th><th>Time</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">E</th><th class="n">D</th><th class="n hide-s">GP</th><th class="n hide-s">GC</th><th class="n">SG</th><th class="hide-s">Últ. 5</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="z-${zi.zone(r.pos)}" style="--i:${Math.min(r.pos - 1, 20)}"><td class="n pos">${r.pos}${zi.cond(r.pos) ? '*' : ''}</td><td><span class="tn">${badge(r.crest, 'mini')}${esc(r.name)}${next[r.name]?.away ? `<span class="fora" title="Próximo jogo fora de casa, contra ${esc(next[r.name].opp)}">FORA ${badge(next[r.name].ob, 'mini')}</span>` : ''}</span></td>
-    <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td></tr>`).join('')}
+    <td class="n big">${r.pts}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.e}</td><td class="n">${r.d}</td><td class="n hide-s">${r.gp}</td><td class="n hide-s">${r.gc}</td><td class="n">${r.sg > 0 ? '+' : ''}${r.sg}</td><td class="hide-s">${formDots(r.name)}</td></tr>`).join('')}
     </tbody></table></div></div>
     <ul class="legend"><li><i class="k-lib"></i>Libertadores (fase de grupos)</li><li><i class="k-pre"></i>Libertadores (fase preliminar)</li><li><i class="k-sul"></i>Sul-Americana</li><li><i class="k-z4"></i>Rebaixamento</li></ul>
     <p style="color:var(--mute);font-size:13px;margin:0 0 6px"><b>Libertadores 2027: G${zi.g + zi.p}.</b> Do 1º ao ${zi.g}º vão direto à fase de grupos e do ${zi.g + 1}º ao ${zi.g + zi.p}º à fase preliminar. A Sul-Americana vem logo depois (${zi.g + zi.p + 1}º ao ${zi.g + zi.p + VAGAS.sula}º).</p>
@@ -291,6 +303,7 @@ function loginPanel() {
     <input type="text" id="nm" maxlength="20" placeholder="Ex.: Carlos" autocomplete="off">
     <label for="pin" style="margin-top:10px">PIN de 4 números (invente um e não esqueça)</label>
     <input type="password" id="pin" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off">
+    <label style="margin-top:10px">Seu time do coração (aparece ao lado do seu nome no ranking)</label>${favSelect('Escolher meu time ♥')}
     <p style="color:var(--mute);font-size:14px;margin:10px 0 0">Primeira vez? Digite um nome e um PIN para criar sua conta. Para voltar de outro aparelho, use os mesmos.</p>
     <div class="acts"><button class="btn" id="login">Entrar</button></div>
     <p id="lerr" style="color:var(--bad);margin:8px 0 0"></p></div>`;
@@ -301,7 +314,7 @@ function renderRanking() {
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${badge((teams().find(t => t[0] === r.team) || [])[1], 'mini')}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
@@ -321,13 +334,15 @@ function uf(name) { const p = plain(name);
 const ufLabel = k => UFN[k] ? `${UFN[k]} · ${k}` : 'Outros';
 function teamGroups() { const g = {}; teams().forEach(t => (g[uf(t[0])] ||= []).push(t));
   return Object.keys(g).sort((a, b) => (a === '') - (b === '') || (UFN[a] || '').localeCompare(UFN[b] || '', 'pt')).map(k => [k, g[k]]); }
-const favTeam = () => { const t = state.me?.team; return t ? teams().find(x => x[0] === t) : null; };
+const favTeam = () => { const t = state.me ? state.me.team : state.pendingTeam; return t ? teams().find(x => x[0] === t) : null; };
+function teamBadge(p) { const t = p.id === state.me?.id ? (state.me.team || p.team) : p.team, tm = t && teams().find(x => x[0] === t);
+  return tm ? badge(tm[1], 'mini') : '<span class="tb0" title="Sem time do coração">♡</span>'; }
 function favSelect(ph) { if (!teams().length) return ''; const f = favTeam();
   return `<button class="favbtn" data-fav>${f ? `${badge(f[1], 'mini')}<span>${esc(f[0])}</span><small>trocar</small>` : `<span>${ph}</span>`}</button>`; }
 function openFav() {
   if (!teams().length) return;
   let d = $('#favdlg'); if (!d) { d = document.createElement('div'); d.id = 'favdlg'; d.className = 'modal'; document.body.appendChild(d); }
-  const cur = state.me?.team || '';
+  const cur = favTeam()?.[0] || '';
   d.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Escolher time do coração">
     <div class="sh-top"><h3>Seu time do coração</h3><button class="x" data-close aria-label="Fechar">✕</button></div>
     <div class="sh-body">${teamGroups().map(([k, list]) => `<h4>${esc(ufLabel(k))}</h4><div class="opts">${list.map(([n, b]) =>
@@ -336,7 +351,9 @@ function openFav() {
   d.hidden = false; document.body.classList.add('noscroll');
 }
 function closeFav() { const d = $('#favdlg'); if (d) d.hidden = true; document.body.classList.remove('noscroll'); }
-function setFav(v) { if (!state.me) return; state.me.team = v; store.set('me', state.me); const m = mine(); if (m) m.team = v;
+function setFav(v) {
+  if (!state.me) { const nm = $('#nm')?.value, pin = $('#pin')?.value; state.pendingTeam = v; render();
+    if ($('#nm')) { $('#nm').value = nm || ''; $('#pin').value = pin || ''; } return; } state.me.team = v; store.set('me', state.me); const m = mine(); if (m) m.team = v;
   if (cloud.meta) cloud.meta(state.me.id, { team: v }).catch(e => { state.cloudErr = cloudMsg(e) + ' (o time ficou salvo só neste aparelho)'; render(); });
   render(); }
 
@@ -400,37 +417,42 @@ function swapView(v, dir) {
   VIEWS.forEach(k => $('#v-' + k).hidden = k !== v);
   render();
 }
-/* transição: uma bola cruza a tela rolando e "varre" a página; a troca acontece com a tela coberta */
+/* transição: só a bola cruza a tela rolando; o conteúdo some e volta por baixo dela */
 function ballWipe(v, dir) {
   const fx = document.createElement('div'); fx.id = 'ballfx';
-  fx.innerHTML = '<i class="bf-wipe"></i><span class="bf-ball"><span class="bf-hop"><span class="ball bf-spin"></span></span></span><i class="bf-shadow"></i>';
+  fx.innerHTML = '<i class="bf-shadow"></i><span class="bf-ball"><span class="bf-hop"><span class="ball bf-spin"></span></span></span>';
   if (dir < 0) fx.style.transform = 'scaleX(-1)';
   document.body.appendChild(fx);
-  const W = innerWidth, D = 900, size = W < 600 ? 72 : 104, dist = W * 2.4;
+  const W = innerWidth, D = 1000, size = W < 600 ? 72 : 104, from = -(size + 30), to = W + 30;
   fx.style.setProperty('--bs', size + 'px');
-  const ease = 'cubic-bezier(.65,0,.35,1)', o = { duration: D, easing: ease, fill: 'forwards' };
-  const move = [{ transform: 'translateX(-140vw)' }, { transform: 'translateX(100vw)' }];
-  fx.querySelector('.bf-wipe').animate(move, o);
-  const wrap = fx.querySelector('.bf-ball'), sh = fx.querySelector('.bf-shadow');
-  wrap.animate([{ transform: 'translateX(-140vw)' }, { transform: 'translateX(100vw)' }], o);
-  // quique suave enquanto rola
-  fx.querySelector('.bf-spin').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.round(dist / (Math.PI * size) * 360)}deg)` }], o);
+  const o = { duration: D, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' };
+  const move = [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }];
+  fx.querySelector('.bf-ball').animate(move, o);
+  fx.querySelector('.bf-shadow').animate(move, o);
+  fx.querySelector('.bf-spin').animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${Math.round((to - from) / (Math.PI * size) * 360)}deg)` }], o);
   fx.querySelector('.bf-hop').animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-26px)', offset: .25 }, { transform: 'translateY(0)', offset: .5 },
     { transform: 'translateY(-14px)', offset: .75 }, { transform: 'translateY(0)' }], { duration: D, easing: 'ease-in-out', fill: 'forwards' });
-  sh.animate(move, o);
-  setTimeout(() => { swapView(v, dir); scrollTo({ top: 0, behavior: 'instant' }); }, D * .5);
+  const m = $('main'), sl = 28 * dir;
+  const out = m.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-sl}px)` }], { duration: D * .45, easing: 'ease-in', fill: 'forwards' });
+  setTimeout(() => {
+    swapView(v, dir); scrollTo({ top: 0, behavior: 'instant' }); out.cancel();
+    m.animate([{ opacity: 0, transform: `translateX(${sl}px)` }, { opacity: 1, transform: 'none' }], { duration: D * .5, easing: 'ease-out' });
+  }, D * .5);
   setTimeout(() => fx.remove(), D + 60);
 }
 function show(v) {
   const dir = Math.sign(VIEWS.indexOf(v) - VIEWS.indexOf(state.view));
-  if (!dir || document.getElementById('ballfx')) return swapView(v, dir);
+  if (document.getElementById('ballfx')) return;
+  if (!dir) return swapView(v, dir);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return swapView(v, dir);
   ballWipe(v, dir);
 }
 
 /* ---------- eventos ---------- */
 document.addEventListener('click', async e => {
+  if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.tmenu !== undefined) { const o = $('#tpick').classList.toggle('open'); t.setAttribute('aria-expanded', o); return; }
   if (t.dataset.fav !== undefined) return openFav();
   if (t.dataset.close !== undefined) return closeFav();
   if (t.dataset.pick !== undefined) { setFav(t.dataset.pick); return closeFav(); }
@@ -439,10 +461,10 @@ document.addEventListener('click', async e => {
   if (t.dataset.r) { state.round = Math.min(ROUNDS, Math.max(1, state.round + +t.dataset.r)); play(t.dataset.r); return render(); }
   if (t.dataset.team) { state.team = t.dataset.team; store.set('team', state.team); play(); return render(); }
   if (t.id === 'savetok') { state.token = $('#tok').value.trim(); store.set('token', state.token); return bootstrap(true); }
-  if (t.id === 'logout') { state.me = null; store.set('me', null); return render(); }
+  if (t.id === 'logout') { state.me = null; state.pendingTeam = ''; store.set('me', null); return render(); }
   if (t.id === 'login') {
     t.disabled = true; $('#lerr').textContent = '';
-    try { await login($('#nm').value, $('#pin').value); if (state.me.team) render(); else show('inicio'); }
+    try { await login($('#nm').value, $('#pin').value); render(); if (!state.me.team && teams().length) openFav(); }
     catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
     return;
   }
@@ -471,7 +493,7 @@ icon();
 
 $('.brand').onclick = () => show('inicio');
 document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeFav(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeFav(); $('#tpick')?.classList.remove('open'); } });
 let sx = 0, sy = 0;
 document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
