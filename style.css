@@ -48,10 +48,19 @@ html { color-scheme: light; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 0) 0 0 / 26px 26px,
+    var(--bg);
   color: var(--ink);
   font: 500 16px/1.4 Barlow, system-ui, sans-serif;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+body::before {                               /* brilhos suaves que derivam devagar */
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(520px 420px at 15% 25%, color-mix(in srgb, var(--brand) 20%, transparent), transparent 70%),
+    radial-gradient(480px 400px at 85% 75%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 70%);
+  animation: drift 24s ease-in-out infinite alternate;
 }
 h1, h2, h3 { font-family: "Barlow Condensed", Impact, sans-serif; margin: 0; letter-spacing: .2px; }
 h3 { font-size: 22px; margin: 16px 0 10px; }
@@ -121,7 +130,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex; gap: 4px; overflow-x: auto;
   padding: 8px max(16px, 4vw) 0;
   position: sticky; top: 0; z-index: 5;
-  background: var(--bg); border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 80%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line);
 }
 .tabs button {
   background: none; border: 0; padding: 12px 18px;
@@ -138,6 +147,10 @@ footer { text-align: center; color: var(--mute); font-size: 13px; padding: 8px 1
 
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
 .empty { color: var(--mute); padding: 20px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+
+
+footer .ctt { margin: 8px 0 0; font-size: 12px; opacity: .8; }
+footer .ctt a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 
 
 /* 4. COMPONENTES ========================================================== */
@@ -307,6 +320,10 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 .stat b.tn { font-size: 22px; flex-wrap: wrap; }
 .stat span { color: var(--mute); font-size: 14px; }
 .rules .stat b { color: var(--brand); }
+.favsel {
+  margin-top: 8px; width: 100%; padding: 8px 10px; font: inherit; font-weight: 600;
+  background: var(--field); color: var(--ink); border: 2px solid var(--line); border-radius: 9px;
+}
 
 
 /* 5. RESPONSIVO =========================================================== */
@@ -330,6 +347,8 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 
 
 /* 6. ANIMAÇÕES ============================================================ */
+@keyframes drift  { to { transform: translate(40px, -30px) scale(1.12); } }
+@keyframes sweep  { to { left: 130%; } }
 @keyframes drop   { from { transform: translateY(-100%); } }
 @keyframes rise    { from { opacity: 0; transform: translateY(14px); }  to { opacity: 1; transform: none; } }
 @keyframes fromR   { from { opacity: 0; transform: translateX(44px); }  to { opacity: 1; transform: none; } }
@@ -392,6 +411,21 @@ main.anim .pitch { animation: rise .9s .2s cubic-bezier(.2, .8, .2, 1) both; }
 }
 .sk-l { height: 14px; width: 40%; }
 .sk-b { height: 34px; }
+
+/* cards de jogo: movimento ao tocar / passar o mouse */
+.game { position: relative; overflow: hidden; transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s, border-color .25s; }
+.game::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .12), transparent); transform: skewX(-20deg);
+}
+.game:active { transform: scale(.985); }
+.tm img { transition: transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+@media (hover: hover) {
+  .game:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0, 0, 0, .28); border-top-color: var(--brand); border-right-color: var(--brand); border-bottom-color: var(--brand); }
+  .game:hover::after { animation: sweep .9s ease; }
+  .game:hover .tm img { transform: scale(1.18) rotate(-6deg); }
+  .game:hover .tm.away img { transform: scale(1.18) rotate(6deg); }
+}
 
 @media (hover: hover) {
   table.cls tbody tr { transition: filter .2s; }
