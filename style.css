@@ -113,8 +113,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 440px) {
   .logo { width: 34px; height: 34px; border-radius: 10px; }
   .brand { gap: 8px; }
-  .brand b { display: none; }
+  .brand b { margin-left: 4px; padding: 1px 7px; font-size: .56em; letter-spacing: .6px; }
 }
+@media (max-width: 350px) { .brand h1 { font-size: 18px; } .brand b { padding: 1px 5px; } .top { gap: 8px; } }
 .top-right { display: flex; align-items: center; gap: 8px; }
 .ball {
   width: 24px; height: 24px; border-radius: 50%; flex: none; opacity: .9;
@@ -802,3 +803,11 @@ html.intro-on body { overflow: hidden; }
   :root:not([data-theme="dark"]) .game:hover { box-shadow: 0 18px 36px -14px rgba(29, 78, 216, .55), 0 0 22px -6px rgba(59, 120, 255, .45); }
 }
 :root:not([data-theme="dark"]) .btn:not(.out) { box-shadow: 0 10px 22px -10px rgba(29, 78, 216, .8); }
+
+/* troca de tema: círculo que se abre a partir do botão (e mistura de cores como alternativa) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+html.theme-fx, html.theme-fx *, html.theme-fx *::before, html.theme-fx *::after {
+  transition: background-color .5s ease, color .5s ease, border-color .5s ease, box-shadow .5s ease !important;
+}
