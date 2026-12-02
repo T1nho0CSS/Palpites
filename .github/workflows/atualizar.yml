@@ -6,6 +6,7 @@
 {"uses": "actions/checkout@v4"},
 {"name": "Baixar jogos", "run": "curl -sf -H \"X-Auth-Token: ${{ secrets.FOOTBALL_DATA_TOKEN }}\" \"https://api.football-data.org/v4/competitions/BSA/matches?season=2026\" -o jogos.json"},
 {"name": "Baixar classificacao", "continue-on-error": true, "run": "curl -sf -H \"X-Auth-Token: ${{ secrets.FOOTBALL_DATA_TOKEN }}\" \"https://api.football-data.org/v4/competitions/BSA/standings?season=2026\" -o /tmp/c.json && cp /tmp/c.json classificacao.json"},
-{"name": "Salvar", "run": "git config user.name bot && git config user.email bot@users.noreply.github.com && git add jogos.json && ( [ ! -f classificacao.json ] || git add classificacao.json ) && (git diff --cached --quiet || (git commit -m atualiza && git push))"}
+{"name": "Baixar artilharia", "continue-on-error": true, "run": "curl -sf -H \"X-Auth-Token: ${{ secrets.FOOTBALL_DATA_TOKEN }}\" \"https://api.football-data.org/v4/competitions/BSA/scorers?season=2026&limit=30\" -o /tmp/a.json && cp /tmp/a.json artilharia.json"},
+{"name": "Salvar", "run": "git config user.name bot && git config user.email bot@users.noreply.github.com && git add jogos.json && ( [ ! -f classificacao.json ] || git add classificacao.json ) && ( [ ! -f artilharia.json ] || git add artilharia.json ) && (git diff --cached --quiet || (git commit -m atualiza && git push))"}
 ]}}
 }
