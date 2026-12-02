@@ -71,7 +71,7 @@ function startCloud() {
   cloud.listen(list => {
     state.players = Object.fromEntries(list.map(p => [p.id, { ...p, picks: p.picks || {} }]));
     const mp = state.players[state.me?.id];
-    if (mp && state.me) { if (mp.team && !state.me.team) { state.me.team = mp.team; store.set('me', state.me); }
+    if (mp && state.me) { if (mp.team && !state.me.team) { state.me.team = mp.team; store.set('me', state.me); store.set('fav.' + state.me.id, mp.team); }
       else if (state.me.team && mp.team !== state.me.team && !state.teamSync) { state.teamSync = 1; cloud.meta?.(state.me.id, { team: state.me.team }).catch(() => {}); } }
     state.cloudOn = true; state.cloudErr = ''; renderSafe();
   }, e => { state.cloudErr = cloudMsg(e); render(); })
@@ -87,11 +87,13 @@ async function login(name, pin) {
   name = name.trim().slice(0, 20); const id = slug(name);
   if (!id || !/^\d{4}$/.test(pin)) throw new Error('Digite seu nome e um PIN de 4 números.');
   const ph = await hash(id + ':' + pin), ex = await cloud.get(id);
-  const team = ex?.team || state.pendingTeam || '';
+  const lf = store.get('fav.' + id, ''), hasT = ex && ex.team !== undefined;   // hasT: a conta já tem time (ou já foi removido de propósito)
+  const team = hasT ? ex.team : (lf || state.pendingTeam || '');
   if (!ex) await cloud.create(id, { name, pin: ph, picks: {}, team });
   else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
-  else if (!ex.team && team) cloud.meta?.(id, { team }).catch(() => {});
+  else if (!hasT && team) cloud.meta?.(id, { team }).catch(() => {});
   state.me = { id, name: ex?.name || name, team }; store.set('me', state.me); state.pendingTeam = '';
+  if (team) store.set('fav.' + id, team);   // lembra o time neste aparelho: não precisa escolher de novo
   // envia para o banco os palpites que já estavam salvos neste aparelho
   const have = ex?.picks || {}, up = {}, ids = new Set(games().map(g => g.id));
   for (const [k, v] of Object.entries(store.get('picks', {})))
@@ -362,7 +364,7 @@ function renderRanking() {
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${teamBadge(r)}<span class="rn"><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button>${teamOf(r) ? `<small class="rt">${esc(teamOf(r))}</small>` : ''}</span></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
@@ -383,6 +385,7 @@ const ufLabel = k => UFN[k] ? `${UFN[k]} · ${k}` : 'Outros';
 function teamGroups() { const g = {}; teams().forEach(t => (g[uf(t[0])] ||= []).push(t));
   return Object.keys(g).sort((a, b) => (a === '') - (b === '') || (UFN[a] || '').localeCompare(UFN[b] || '', 'pt')).map(k => [k, g[k]]); }
 const favTeam = () => { const t = state.me ? state.me.team : state.pendingTeam; return t ? teams().find(x => x[0] === t) : null; };
+const teamOf = p => { const t = p.id === state.me?.id ? (state.me.team || p.team) : p.team; return (t && teams().find(x => x[0] === t)?.[0]) || ''; };
 function teamBadge(p) { const t = p.id === state.me?.id ? (state.me.team || p.team) : p.team, tm = t && teams().find(x => x[0] === t);
   return tm ? badge(tm[1], 'mini') : '<span class="tb0" title="Sem time do coração">♡</span>'; }
 function favSelect(ph) { if (!teams().length) return ''; const f = favTeam();
@@ -401,7 +404,7 @@ function openFav() {
 function closeFav() { const d = $('#favdlg'); if (d) d.hidden = true; document.body.classList.remove('noscroll'); }
 function setFav(v) {
   if (!state.me) { const nm = $('#nm')?.value, pin = $('#pin')?.value; state.pendingTeam = v; render();
-    if ($('#nm')) { $('#nm').value = nm || ''; $('#pin').value = pin || ''; } return; } state.me.team = v; store.set('me', state.me); const m = mine(); if (m) m.team = v;
+    if ($('#nm')) { $('#nm').value = nm || ''; $('#pin').value = pin || ''; } return; } state.me.team = v; store.set('me', state.me); store.set('fav.' + state.me.id, v); store.set('asked.' + state.me.id, 1); const m = mine(); if (m) m.team = v;
   if (cloud.meta) cloud.meta(state.me.id, { team: v }).catch(e => { state.cloudErr = cloudMsg(e) + ' (o time ficou salvo só neste aparelho)'; render(); });
   render(); }
 
@@ -527,7 +530,9 @@ document.addEventListener('click', async e => {
   if (t.id === 'logout') { state.me = null; state.pendingTeam = ''; store.set('me', null); return render(); }
   if (t.id === 'login') {
     t.disabled = true; $('#lerr').textContent = '';
-    try { await login($('#nm').value, $('#pin').value); render(); if (!state.me.team && teams().length) openFav(); }
+    try { await login($('#nm').value, $('#pin').value); render();
+      if (!state.me.team && teams().length && !store.get('asked.' + state.me.id, 0)) { store.set('asked.' + state.me.id, 1); openFav(); }   // pergunta o time só na 1ª vez
+    }
     catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
     return;
   }
