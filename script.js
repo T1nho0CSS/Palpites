@@ -352,7 +352,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
 }
 function show(v) {
   state.view = v; play();
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   ['inicio', 'jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
   render();
 }
