@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Bolão Brasileirão 2026 — style.css
+   Apito Inicial — style.css
    Índice:
    1. Variáveis (tema claro / escuro)
    2. Base
@@ -294,7 +294,7 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 .o3 { width: 70px; height: 70px; right: 6%; bottom: 18%; }
 .hero h2 { display: grid; font-size: clamp(60px, 14vw, 112px); line-height: .86; font-weight: 800; }
 .hero h2 em {
-  font-style: normal; font-size: .6em; color: transparent; -webkit-background-clip: text; background-clip: text;
+  font-style: normal; font-size: .78em; color: transparent; -webkit-background-clip: text; background-clip: text;
   background-image: linear-gradient(100deg, #3b78ff 30%, #c4d6ff 50%, #3b78ff 70%); background-size: 250% 100%;
 }
 .hero .tag { margin: 10px 0 0; font: 600 20px "Barlow Condensed", sans-serif; letter-spacing: 3px; color: #9fb6e6; }
@@ -318,6 +318,10 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 .stat small { color: var(--mute); font-size: 13px; }
 .stat b { font: 800 30px/1.1 "Barlow Condensed", sans-serif; }
 .stat b.tn { font-size: 22px; flex-wrap: wrap; }
+.stat b.tn.one { display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; font-size: clamp(16px, 4.2vw, 19px); white-space: nowrap; }
+.stat b.tn.one .nm { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.stat b.tn.one .nm > span { overflow: hidden; text-overflow: ellipsis; }
+.stat b.tn.one i { font-style: normal; color: var(--mute); flex: none; }
 .stat span { color: var(--mute); font-size: 14px; }
 .rules .stat b { color: var(--brand); }
 .favbtn {
@@ -470,3 +474,14 @@ main.anim .pitch { animation: rise .9s .2s cubic-bezier(.2, .8, .2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+/* transição entre páginas: bola rolando */
+#ballfx { position: fixed; inset: 0; z-index: 100; overflow: hidden; pointer-events: auto; }
+.bf-wipe {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 140vw; will-change: transform;
+  background: linear-gradient(90deg, transparent 0, #0b1530 14%, #12306f 50%, #0b1530 86%, transparent 100%);
+  box-shadow: 0 0 80px rgba(59, 120, 255, .35);
+}
+.bf-ball { position: absolute; left: 0; top: 50%; width: var(--bs, 104px); height: var(--bs, 104px); margin: calc(var(--bs, 104px) / -2) 0 0 calc(70vw - var(--bs, 104px) / 2); will-change: transform; }
+.bf-hop, .bf-spin { display: block; width: 100%; height: 100%; }
+.bf-spin { color: #fff; opacity: 1; animation: none; background-color: #0b1530; box-shadow: inset 0 0 0 3px #fff, 0 0 50px rgba(59, 120, 255, .8); }
+.bf-shadow { position: absolute; left: 0; top: 50%; width: var(--bs, 104px); height: 14px; margin: calc(var(--bs, 104px) / 2 + 6px) 0 0 calc(70vw - var(--bs, 104px) / 2); border-radius: 50%; background: rgba(0, 0, 0, .55); filter: blur(5px); will-change: transform; }
