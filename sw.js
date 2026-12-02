@@ -1,10 +1,11 @@
 /* Apito Inicial — service worker: abre mesmo sem sinal.
    Estratégia: rede primeiro (dados sempre frescos); se estiver offline, usa a última cópia guardada. */
-const CACHE = 'apito-v1';
+const CACHE = 'apito-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'script.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
+  // guarda cada arquivo separado: se um ícone faltar, os outros continuam sendo guardados
+  e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(SHELL.map(u => c.add(u)))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
