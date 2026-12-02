@@ -226,11 +226,15 @@ const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d
 setInterval(() => document.querySelectorAll('.cd').forEach(e => { const w = +e.dataset.when; if (w <= Date.now()) renderSafe(); else e.textContent = left(w); }), 3e4);
 const skel = () => '<div class="grid">' + Array.from({ length: 6 }, (_, i) => `<div class="game sk" style="--i:${i}"><div class="sk-l"></div><div class="sk-b"></div></div>`).join('') + '</div>';
 const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.remove('anim'); void m.offsetWidth; m.classList.add('anim');
-  clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 1300); };
+  clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 900); };
 function setPts() { const pm = $('#pts-me'), tx = (mine() ? ptsOf(mine()) : 0) + ' pts';
   if (pm.textContent !== tx) { pm.textContent = tx; pm.classList.remove('bump'); void pm.offsetWidth; pm.classList.add('bump'); } }
+const crest = u => u ? `<span class="crest">${badge(u)}</span>` : '';
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
+  const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
+  const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const st = g.done ? '<span class="st">Encerrado</span>' : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
   const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
         <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
@@ -238,25 +242,31 @@ function card(g, i = 0) {
         <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
-  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
-  else if (locked) foot = `<span><i class="dot"></i>Jogo em andamento — palpites fechados${p ? ` (${p[0]} × ${p[1]})` : ''}</span>`;
+  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? (pts === 3 ? '🎯 ' : '') + '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
-  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''}" style="--i:${Math.min(i, 14)}">
-    <div class="meta"><span>Rodada ${g.round} · ${fmt(g.when)}</span><span>${esc(g.venue || '')}</span></div>
-    <div class="row"><div class="tm">${badge(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away">${badge(g.ab)}<span>${esc(g.away)}</span></div></div>
+  return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''}" style="--i:${Math.min(i, 14)}">
+    <div class="meta"><span class="l"><b class="hr">${hr}</b>${st}</span><span class="ven">${esc(g.venue || '')}</span></div>
+    <div class="row"><div class="tm ${hw}">${crest(g.hb)}<span>${esc(g.home)}</span></div>${mid}<div class="tm away ${aw}">${crest(g.ab)}<span>${esc(g.away)}</span></div></div>
     <div class="foot">${foot}</div>${groupPicks(g)}</article>`;
 }
 
 function renderJogos() {
   if (!games().length) { $('#v-jogos').innerHTML = state.loading ? skel() : tokenPanel(); return; }
   const list = games().filter(g => g.round === state.round).sort((a, b) => a.when - b.when);
+  const dk = ms => new Date(ms).toDateString(), dl = ms => { const t = new Date(ms).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); return t[0].toUpperCase() + t.slice(1); };
+  const days = []; list.forEach(g => { const k = dk(g.when); let d = days[days.length - 1]; if (!d || d.k !== k) days.push(d = { k, w: g.when, l: [] }); d.l.push(g); });
+  let n = 0;
+  const body = days.map(d => `<h4 class="dia">${dl(d.w)}${dk(Date.now()) === d.k ? '<em>hoje</em>' : ''}<small>${d.l.length} ${d.l.length === 1 ? 'jogo' : 'jogos'}</small></h4><div class="grid">${d.l.map(g => card(g, n++)).join('')}</div>`).join('');
+  const fin = list.filter(g => g.done).length;
+  const prog = list.length ? `<div class="rprog" aria-hidden="true"><i style="--w:${fin / list.length}"></i></div><small class="rtxt">${fin} de ${list.length} jogos encerrados</small>` : '';
   const need = !state.me ? `<div class="panel">Entre no bolão para salvar seus palpites. <button class="btn" data-view="ranking" style="margin-left:8px">Entrar</button></div>` : '';
   $('#v-jogos').innerHTML = cloudBanner() + need + `<div class="bar">
     <button class="nav" data-r="-1" ${state.round <= 1 ? 'disabled' : ''} aria-label="Rodada anterior">‹</button>
     <select id="rsel" aria-label="Escolher rodada">${Array.from({ length: ROUNDS }, (_, i) => i + 1).map(n =>
       `<option value="${n}" ${n === state.round ? 'selected' : ''}>Rodada ${n}${n === currentRound() ? ' (atual)' : ''}</option>`).join('')}</select>
     <button class="nav" data-r="1" ${state.round >= ROUNDS ? 'disabled' : ''} aria-label="Próxima rodada">›</button></div>
-    ${list.length ? `<div class="grid">${list.map(card).join('')}</div>` : '<div class="empty">Sem jogos nesta rodada.</div>'}`;
+    ${prog}${list.length ? body : '<div class="empty">Sem jogos nesta rodada.</div>'}`;
 }
 
 function teams() {
@@ -568,7 +578,11 @@ function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   VIEWS.forEach(k => $('#v-' + k).hidden = k !== v);
-  render();
+  render(); centerTab();
+}
+function centerTab() { // celular: mantém a aba ativa no meio da barra
+  const c = document.querySelector('.tabs-in'), b = c && c.querySelector('button.on');
+  if (c && b && c.scrollWidth > c.clientWidth) c.scrollTo({ left: b.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
 }
 /* transição: só a bola cruza a tela rolando; o conteúdo some e volta por baixo dela */
 function ballWipe(v, dir) {
@@ -576,7 +590,7 @@ function ballWipe(v, dir) {
   fx.innerHTML = '<i class="bf-shadow"></i><span class="bf-ball"><span class="bf-hop"><span class="ball bf-spin"></span></span></span>';
   if (dir < 0) fx.style.transform = 'scaleX(-1)';
   document.body.appendChild(fx);
-  const W = innerWidth, D = 1000, size = W < 600 ? 72 : 104, from = -(size + 30), to = W + 30;
+  const W = innerWidth, D = 800, size = W < 600 ? 72 : 104, from = -(size + 30), to = W + 30;
   fx.style.setProperty('--bs', size + 'px');
   const o = { duration: D, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' };
   const move = [{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }];
@@ -593,11 +607,17 @@ function ballWipe(v, dir) {
   }, D * .5);
   setTimeout(() => fx.remove(), D + 60);
 }
+const LITE = matchMedia('(max-width: 820px), (hover: none)');   // celular/tablet: sem a bola cruzando a tela
+function liteSwap(v, dir) {   // troca na hora + um leve deslize (só opacity/transform, barato pro celular)
+  swapView(v, dir); scrollTo({ top: 0, behavior: 'instant' });
+  $('main').animate([{ opacity: 0, transform: `translateX(${14 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
+}
 function show(v) {
   const dir = Math.sign(VIEWS.indexOf(v) - VIEWS.indexOf(state.view));
   if (document.getElementById('ballfx')) return;
   if (!dir) return swapView(v, dir);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return swapView(v, dir);
+  if (LITE.matches) return liteSwap(v, dir);
   ballWipe(v, dir);
 }
 
