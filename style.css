@@ -676,3 +676,7 @@ button, select, .tile, .opt { touch-action: manipulation; -webkit-tap-highlight-
 @media (min-width: 821px) {
   .tgrid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
 }
+
+/* 11. RANKING: time do coração visível para todos */
+.rn { display: grid; min-width: 0; line-height: 1.15; justify-items: start; }
+.rt { color: var(--mute); font-size: 12px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
