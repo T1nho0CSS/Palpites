@@ -508,7 +508,6 @@ function show(v) {
   if (document.getElementById('ballfx')) return;
   if (!dir) return swapView(v, dir);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return swapView(v, dir);
-  if (LITE.matches) return liteSwap(v, dir);
   ballWipe(v, dir);
 }
 
