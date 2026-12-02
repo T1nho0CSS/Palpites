@@ -72,7 +72,7 @@ function startCloud() {
     state.players = Object.fromEntries(list.map(p => [p.id, { ...p, picks: p.picks || {} }]));
     const mp = state.players[state.me?.id];
     if (mp && state.me) { if (mp.team && !state.me.team) { state.me.team = mp.team; store.set('me', state.me); store.set('fav.' + state.me.id, mp.team); }
-      else if (state.me.team && mp.team !== state.me.team && !state.teamSync) { state.teamSync = 1; cloud.meta?.(state.me.id, { team: state.me.team }).catch(() => {}); } }
+      else if (state.me.team && mp.team !== state.me.team && !state.teamSync) { state.teamSync = 1; cloud.meta?.(state.me.id, { team: state.me.team }).catch(e => toast('⚠ O time NÃO foi salvo para os outros: ' + cloudMsg(e), true)); } }
     state.cloudOn = true; state.cloudErr = ''; renderSafe();
   }, e => { state.cloudErr = cloudMsg(e); render(); })
     .catch(e => { state.cloudErr = cloudMsg(e); render(); });
