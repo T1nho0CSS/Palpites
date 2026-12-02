@@ -680,3 +680,9 @@ button, select, .tile, .opt { touch-action: manipulation; -webkit-tap-highlight-
 /* 11. RANKING: time do coração visível para todos */
 .rn { display: grid; min-width: 0; line-height: 1.15; justify-items: start; }
 .rt { color: var(--mute); font-size: 12px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* aviso rápido (toast) */
+#toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 300; max-width: min(92vw, 460px); padding: 11px 16px; border-radius: 14px; transform: translate(-50%, 24px); opacity: 0; pointer-events: none;
+  background: var(--card); color: var(--ink); border: 1px solid var(--brand); font-weight: 600; font-size: 14px; text-align: center; box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .7); transition: opacity .25s, transform .25s; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.bad { border-color: var(--bad, #ff3b30); }
