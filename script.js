@@ -91,7 +91,7 @@ async function login(name, pin) {
   const team = hasT ? ex.team : (lf || state.pendingTeam || '');
   if (!ex) await cloud.create(id, { name, pin: ph, picks: {}, team });
   else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
-  else if (!hasT && team) cloud.meta?.(id, { team }).catch(() => {});
+  else if (!hasT && team) cloud.meta?.(id, { team }).catch(e => toast('⚠ O time NÃO foi salvo para os outros: ' + cloudMsg(e), true));
   state.me = { id, name: ex?.name || name, team }; store.set('me', state.me); state.pendingTeam = '';
   if (team) store.set('fav.' + id, team);   // lembra o time neste aparelho: não precisa escolher de novo
   // envia para o banco os palpites que já estavam salvos neste aparelho
@@ -385,6 +385,8 @@ const ufLabel = k => UFN[k] ? `${UFN[k]} · ${k}` : 'Outros';
 function teamGroups() { const g = {}; teams().forEach(t => (g[uf(t[0])] ||= []).push(t));
   return Object.keys(g).sort((a, b) => (a === '') - (b === '') || (UFN[a] || '').localeCompare(UFN[b] || '', 'pt')).map(k => [k, g[k]]); }
 const favTeam = () => { const t = state.me ? state.me.team : state.pendingTeam; return t ? teams().find(x => x[0] === t) : null; };
+function toast(msg, bad) { let d = $('#toast'); if (!d) { d = document.createElement('div'); d.id = 'toast'; d.setAttribute('role', 'status'); document.body.appendChild(d); }
+  d.textContent = msg; d.className = bad ? 'bad show' : 'show'; clearTimeout(toast.t); toast.t = setTimeout(() => d.classList.remove('show'), bad ? 9000 : 2600); }
 const teamOf = p => { const t = p.id === state.me?.id ? (state.me.team || p.team) : p.team; return (t && teams().find(x => x[0] === t)?.[0]) || ''; };
 function teamBadge(p) { const t = p.id === state.me?.id ? (state.me.team || p.team) : p.team, tm = t && teams().find(x => x[0] === t);
   return tm ? badge(tm[1], 'mini') : '<span class="tb0" title="Sem time do coração">♡</span>'; }
@@ -405,7 +407,9 @@ function closeFav() { const d = $('#favdlg'); if (d) d.hidden = true; document.b
 function setFav(v) {
   if (!state.me) { const nm = $('#nm')?.value, pin = $('#pin')?.value; state.pendingTeam = v; render();
     if ($('#nm')) { $('#nm').value = nm || ''; $('#pin').value = pin || ''; } return; } state.me.team = v; store.set('me', state.me); store.set('fav.' + state.me.id, v); store.set('asked.' + state.me.id, 1); const m = mine(); if (m) m.team = v;
-  if (cloud.meta) cloud.meta(state.me.id, { team: v }).catch(e => { state.cloudErr = cloudMsg(e) + ' (o time ficou salvo só neste aparelho)'; render(); });
+  if (cloud.meta) cloud.meta(state.me.id, { team: v })
+    .then(() => toast(v ? 'Time salvo ✓ todos veem no ranking' : 'Time removido ✓'))
+    .catch(e => { state.cloudErr = cloudMsg(e) + ' (o time ficou salvo só neste aparelho)'; toast('⚠ O time NÃO foi salvo para os outros: ' + cloudMsg(e), true); render(); });
   render(); }
 
 function renderInicio() {
@@ -454,8 +458,13 @@ function warmCrests() {
   if (warmed || !games().length) return; warmed = true;
   setTimeout(() => { const seen = new Set(); games().forEach(g => [g.hb, g.ab].forEach(u => { if (u && !seen.has(u)) { seen.add(u); const i = new Image(); i.decoding = 'async'; i.src = u; } })); }, 1500);
 }
+function askFav() {   // quem já estava logado e nunca escolheu: pergunta o time do coração uma única vez
+  if (state.favAsked || !state.me || state.me.team || !state.cloudOn || !teams().length) return;
+  state.favAsked = 1; if (store.get('asked.' + state.me.id, 0)) return;
+  store.set('asked.' + state.me.id, 1); openFav();
+}
 function render() {
-  setPts(); warmCrests();
+  setPts(); warmCrests(); askFav();
   if (state.view === 'inicio') renderInicio();
   else if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
