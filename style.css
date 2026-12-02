@@ -714,3 +714,13 @@ button, select, .tile, .opt { touch-action: manipulation; -webkit-tap-highlight-
 .vd.v0 { color: var(--z-z4); }
 .vd.vw { color: var(--mute); }
 .lock { color: var(--mute); font-size: 13px; }
+
+/* Menu hambúrguer */
+.hm-btn { display: inline-flex; align-items: center; gap: 6px; }
+.hmenu { position: fixed; z-index: 40; min-width: 210px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  border-radius: 16px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .6); }
+.hmenu[hidden] { display: none; }
+.hmenu button { text-align: left; background: none; border: 0; padding: 11px 14px; border-radius: 10px; color: var(--ink);
+  font: 800 18px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; }
+.hmenu button:hover { background: var(--field); }
+.hmenu button.on { background: var(--brand); color: var(--brand-ink); }
