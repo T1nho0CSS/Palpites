@@ -225,7 +225,7 @@ const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.re
   clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 900); };
 function setPts() { const pm = $('#pts-me'), tx = (mine() ? ptsOf(mine()) : 0) + ' pts';
   if (pm.textContent !== tx) { pm.textContent = tx; pm.classList.remove('bump'); void pm.offsetWidth; pm.classList.add('bump'); } }
-const crest = u => u ? `<span class="crest">${badge(u)}</span>` : '';
+const crest = u => u ? `<div class="crest">${badge(u)}</div>` : '';
 function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
