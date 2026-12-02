@@ -751,3 +751,54 @@ html.intro-on body { overflow: hidden; }
   100%    { clip-path: inset(0 0 0 100%); }
 }
 @keyframes ifade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* ==========================================================================
+   8. EXTRAS (v28): animação do menu Futebol + efeitos do tema claro
+   ========================================================================== */
+
+/* Menu Futebol (☰): abre com "pop", itens entram em sequência, fecha suave */
+.hm-btn > span[aria-hidden] { display: inline-block; transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.hm-btn[aria-expanded="true"] > span[aria-hidden] { transform: rotate(90deg) scale(1.15); }
+.hmenu { transform-origin: 28px 0; }
+.hmenu:not([hidden]) { animation: hmin .28s cubic-bezier(.2, .9, .3, 1.25) backwards; }
+.hmenu.closing { animation: hmout .16s ease-in forwards; }
+.hmenu:not([hidden]) button { animation: hmitem .34s cubic-bezier(.2, .8, .2, 1) backwards; }
+.hmenu.closing button { animation: none; }
+.hmenu button:nth-child(1) { animation-delay: .05s; }
+.hmenu button:nth-child(2) { animation-delay: .10s; }
+.hmenu button:nth-child(3) { animation-delay: .15s; }
+.hmenu button { transition: background .2s, color .2s, transform .2s; }
+.hmenu button:hover { transform: translateX(4px); }
+@keyframes hmin   { from { opacity: 0; transform: translateY(-12px) scale(.84); } }
+@keyframes hmout  { to   { opacity: 0; transform: translateY(-6px) scale(.92); } }
+@keyframes hmitem { from { opacity: 0; transform: translateX(-16px); } }
+
+/* Tema claro: brilhos coloridos que derivam + círculo de campo pulsando + cards com brilho */
+:root:not([data-theme="dark"]) body::before {
+  background:
+    radial-gradient(560px 460px at 12% 22%, rgba(59, 120, 255, .34), transparent 70%),
+    radial-gradient(520px 440px at 88% 70%, rgba(56, 189, 248, .28), transparent 70%),
+    radial-gradient(420px 360px at 55% 105%, rgba(99, 102, 241, .22), transparent 70%);
+  animation: drift 18s ease-in-out infinite alternate;
+}
+:root:not([data-theme="dark"]) body::after {
+  content: ""; position: fixed; z-index: -1; pointer-events: none; left: 50%; top: 50%;
+  width: min(90vmin, 640px); aspect-ratio: 1; border-radius: 50%;
+  border: 2px solid rgba(29, 78, 216, .12); transform: translate(-50%, -50%);
+  animation: ringpulse 7s ease-in-out infinite;
+}
+@keyframes ringpulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1);    opacity: .6; }
+  50%      { transform: translate(-50%, -50%) scale(1.07); opacity: 1; }
+}
+:root:not([data-theme="dark"]) :is(.game, .panel, .empty) {
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 60%);
+  border-color: color-mix(in srgb, var(--brand) 16%, var(--line));
+  box-shadow: 0 12px 28px -18px rgba(29, 78, 216, .45), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+:root:not([data-theme="dark"]) .game::after {
+  background: linear-gradient(100deg, transparent, rgba(59, 120, 255, .2), transparent);
+}
+@media (hover: hover) {
+  :root:not([data-theme="dark"]) .game:hover { box-shadow: 0 18px 36px -14px rgba(29, 78, 216, .55), 0 0 22px -6px rgba(59, 120, 255, .45); }
+}
+:root:not([data-theme="dark"]) .btn:not(.out) { box-shadow: 0 10px 22px -10px rgba(29, 78, 216, .8); }
