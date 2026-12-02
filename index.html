@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -20,7 +20,14 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="ball" aria-hidden="true"></span><h1>Bolão Brasileirão <b>2026</b></h1></div>
+  <div class="brand"><span class="logo"><span class="ball" aria-hidden="true"></span></span><h1>Bolão Brasileirão <b>2026</b></h1></div>
+  <nav class="hnav" aria-label="Páginas do site">
+    <button data-view="inicio" class="on">Início</button>
+    <button data-view="jogos">Jogos</button>
+    <button data-view="times">Times</button>
+    <button data-view="class">Classificação</button>
+    <button data-view="ranking">Ranking</button>
+  </nav>
   <div class="top-right">
     <span id="pts-me" class="chip" title="Seus pontos">0 pts</span>
     <button id="theme" class="icon-btn" aria-label="Alternar tema claro/escuro"></button>
@@ -45,6 +52,6 @@
 </main>
 
 <footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.</footer>
-<script src="script.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
