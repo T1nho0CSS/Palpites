@@ -14,6 +14,7 @@
       4.7 Tabelas e ranking
       4.8 Palpites do grupo
       4.9 Classificação
+      4.10 Início (banner)
    5. Responsivo
    6. Animações
    7. Acessibilidade
@@ -225,6 +226,49 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 .fora .mini { width: 14px; height: 14px; }
 
 
+/* 4.10 Início (banner) — sempre escuro, como uma capa */
+.brand { cursor: pointer; }
+.hero {
+  position: relative; isolation: isolate; overflow: hidden; margin-bottom: 14px;
+  display: grid; grid-template-columns: 1.15fr .85fr; align-items: center; min-height: 380px;
+  padding: clamp(22px, 5vw, 48px); border-radius: 18px; color: #f2f6ff;
+  background: radial-gradient(120% 90% at 88% 18%, #1c3d8f 0, #0b1530 46%, #050811 82%);
+}
+.hero::after { content: ""; position: absolute; z-index: -1; left: -22%; bottom: -45%; width: 85%; height: 95%; border-radius: 50%; background: #050811; opacity: .55; }
+.orb { position: absolute; z-index: -1; border: 2px solid rgba(255, 255, 255, .2); border-radius: 50%; }
+.o1 { width: 110px; height: 110px; left: 5%; top: 7%; }
+.o2 { width: 200px; height: 200px; left: 38%; top: -60px; }
+.o3 { width: 70px; height: 70px; right: 6%; bottom: 18%; }
+.hero h2 { display: grid; font-size: clamp(60px, 14vw, 112px); line-height: .86; font-weight: 800; }
+.hero h2 em {
+  font-style: normal; font-size: .6em; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(100deg, #3b78ff 30%, #c4d6ff 50%, #3b78ff 70%); background-size: 250% 100%;
+}
+.hero .tag { margin: 10px 0 0; font: 600 20px "Barlow Condensed", sans-serif; letter-spacing: 3px; color: #9fb6e6; }
+.hero .lead { margin: 14px 0 0; max-width: 34ch; color: #d3def5; }
+.hero .acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.btn.big { padding: 12px 22px; font-size: 17px; }
+.btn.out { background: transparent; color: #fff; border: 2px solid rgba(255, 255, 255, .45); }
+.pitch { position: relative; height: 290px; }
+.fly { position: absolute; inset: 0; }
+.hero .ball.big {
+  position: absolute; left: 50%; top: 34%; width: 88px; height: 88px; margin-left: -44px; color: #fff;
+  background-color: #0b1530; box-shadow: inset 0 0 0 3px #fff, 0 0 44px rgba(59, 120, 255, .65);
+}
+.shade { position: absolute; left: 50%; bottom: 26px; width: 90px; height: 14px; margin-left: -45px; border-radius: 50%; background: rgba(0, 0, 0, .55); filter: blur(4px); }
+.ticker { overflow: hidden; margin-bottom: 12px; border-radius: 12px; background: var(--brand); color: var(--brand-ink); white-space: nowrap; font-weight: 600; }
+.ticker > div { display: inline-flex; padding: 10px 0; }
+.ticker span { padding-right: 40px; }
+.ticker b { opacity: .7; }
+.stats { display: grid; gap: 12px; margin-bottom: 12px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.stat { display: flex; flex-direction: column; gap: 2px; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.stat small { color: var(--mute); font-size: 13px; }
+.stat b { font: 800 30px/1.1 "Barlow Condensed", sans-serif; }
+.stat b.tn { font-size: 22px; flex-wrap: wrap; }
+.stat span { color: var(--mute); font-size: 14px; }
+.rules .stat b { color: var(--brand); }
+
+
 /* 5. RESPONSIVO =========================================================== */
 @media (max-width: 560px) {
   .hide-s { display: none; }
@@ -235,6 +279,13 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
   .tm { font-size: 15px; }
   .row { gap: 4px; }
   .score input { width: 42px; }
+}
+
+
+@media (max-width: 720px) {
+  .hero { grid-template-columns: 1fr; min-height: 0; }
+  .pitch { height: 170px; order: -1; }
+  .hero .ball.big { width: 64px; height: 64px; margin-left: -32px; top: 20%; }
 }
 
 
@@ -256,6 +307,26 @@ main.anim .legend, main.anim tbody tr {
 }
 main.anim[data-dir="1"]  .game { animation-name: fromR; }
 main.anim[data-dir="-1"] .game { animation-name: fromL; }
+
+/* início: movimento contínuo + entrada em sequência */
+@keyframes float { 50% { transform: translate(14px, -18px) scale(1.07); } }
+@keyframes shine { to { background-position: -250% 0; } }
+@keyframes sway  { from { transform: translateX(-90px); } to { transform: translateX(90px); } }
+@keyframes bounce { 0%, 100% { transform: translateY(70px) rotate(0); } 50% { transform: translateY(-50px) rotate(360deg); } }
+@keyframes shade { 0%, 100% { transform: scaleX(1); opacity: .6; } 50% { transform: scaleX(.45); opacity: .25; } }
+@keyframes marq { to { transform: translateX(-50%); } }
+@keyframes glow { 0% { box-shadow: 0 0 0 0 rgba(59, 120, 255, .7); } 70%, 100% { box-shadow: 0 0 0 14px transparent; } }
+.orb { animation: float 9s ease-in-out infinite; }
+.o2 { animation-delay: -3s; } .o3 { animation-delay: -6s; }
+.hero h2 em { animation: shine 4s linear infinite; }
+.fly { animation: sway 6.4s ease-in-out infinite alternate; }
+.hero .ball.big { animation: bounce 3.2s ease-in-out infinite; }
+.shade { animation: shade 3.2s ease-in-out infinite; }
+.ticker > div { animation: marq 30s linear infinite; }
+.ticker:hover > div { animation-play-state: paused; }
+.hero .btn:not(.out) { animation: glow 2s infinite; }
+main.anim .hero-txt > *, main.anim .ticker, main.anim .stat { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+main.anim .pitch { animation: rise .9s .2s cubic-bezier(.2, .8, .2, 1) both; }
 
 /* logo e botões */
 .ball { animation: spin 10s linear infinite; }
