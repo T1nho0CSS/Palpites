@@ -382,6 +382,9 @@ function allGroups() {   // todos os grupos de todos os jogadores
 const groupName = code => { for (const p of Object.values(state.players)) if (p.groups?.[code]) return p.groups[code]; return ''; };
 const setGrp = c => { state.grp = c || ''; };
 const inviteText = c => `Entra no meu grupo "${groupName(c)}" no Apito Inicial! Código: ${c}\n${location.href.split('#')[0]}`;
+const groupErr = e => { console.error('grupo:', e);
+  return e?.code === 'permission-denied' ? 'O banco recusou salvar o grupo: as regras do Firestore não liberam o campo "groups". Abra Firestore > Regras e inclua "groups" nos campos permitidos do jogador.'
+    : e?.code ? cloudMsg(e) + ' (' + e.code + ')' : (e?.message || String(e)); };
 async function createGroup(name) {
   name = name.trim().slice(0, 24); if (!name) throw new Error('Dê um nome para o grupo.');
   if (myGroups().length >= 10) throw new Error('Você já está em 10 grupos.');
@@ -557,9 +560,28 @@ const VIEWS = ['inicio', 'jogos', 'times', 'class', 'art', 'ranking', 'grupos'];
 function swapView(v, dir) {
   state.view = v; play(String(dir || ''));
   document.querySelectorAll('#tabs button, .hnav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  syncMenu(v);
   VIEWS.forEach(k => $('#v-' + k).hidden = k !== v);
   render(); centerTab();
 }
+/* ---------- menu hambúrguer (Jogos, Classificação, Artilharia) ---------- */
+const HM_NAMES = { jogos: 'Jogos', class: 'Classificação', art: 'Artilharia' };
+function syncMenu(v) {
+  const inside = v in HM_NAMES;
+  document.querySelectorAll('[data-hm]').forEach(b => { b.classList.toggle('on', inside); const l = b.querySelector('.hm-l'); if (l) l.textContent = inside ? HM_NAMES[v] : 'Futebol'; });
+  document.querySelectorAll('#hmenu button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+}
+function closeHm() { const m = $('#hmenu'); if (!m || m.hidden) return; m.hidden = true; document.querySelectorAll('[data-hm]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+function toggleHm(btn) {
+  const m = $('#hmenu'); if (!m.hidden) return closeHm();
+  m.hidden = false; const r = btn.getBoundingClientRect();
+  m.style.top = Math.round(r.bottom + 8) + 'px';
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+  btn.setAttribute('aria-expanded', 'true'); m.querySelector('button')?.focus({ preventScroll: true });
+}
+addEventListener('resize', closeHm);
+addEventListener('scroll', closeHm, { passive: true });
+
 function centerTab() { // celular: mantém a aba ativa no meio da barra
   const c = document.querySelector('.tabs-in'), b = c && c.querySelector('button.on');
   if (c && b && c.scrollWidth > c.clientWidth) c.scrollTo({ left: b.offsetLeft - (c.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
@@ -603,23 +625,26 @@ function show(v) {
 /* ---------- eventos ---------- */
 document.addEventListener('click', async e => {
   if (!e.target.closest('#tpick')) $('#tpick')?.classList.remove('open');
+  if (!e.target.closest('#hmenu,[data-hm]')) closeHm();
   const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.hm !== undefined) return toggleHm(t);
+  if (t.closest('#hmenu')) closeHm();
   if (t.dataset.tmenu !== undefined) { const o = $('#tpick').classList.toggle('open'); t.setAttribute('aria-expanded', o); return; }
   if (t.dataset.fav !== undefined) return openFav();
   if (t.dataset.close !== undefined) return closeFav();
   if (t.dataset.pick !== undefined) { setFav(t.dataset.pick); return closeFav(); }
   if (t.dataset.view) return show(t.dataset.view);
   if (t.dataset.grp !== undefined) { setGrp(t.dataset.grp); state.who = ''; return render(); }
-  if (t.dataset.gjoin) { t.disabled = true; try { await joinGroup(t.dataset.gjoin); toast('Você entrou no grupo ✓'); } catch (e2) { toast('⚠ ' + (e2.code ? cloudMsg(e2) : e2.message), true); } return render(); }
+  if (t.dataset.gjoin) { t.disabled = true; try { await joinGroup(t.dataset.gjoin); toast('Você entrou no grupo ✓'); } catch (e2) { toast('⚠ ' + groupErr(e2), true); } return render(); }
   if (t.dataset.gcopy) { try { await navigator.clipboard.writeText(inviteText(t.dataset.gcopy)); toast('Convite copiado ✓'); } catch { toast('Não consegui copiar. Código: ' + t.dataset.gcopy, true); } return; }
   if (t.dataset.gleave) { const c = t.dataset.gleave;
     if (!confirm(`Sair do grupo "${groupName(c)}"?`)) return;
     try { await cloud.leaveGroup(state.me.id, c); if (mine()?.groups) delete mine().groups[c]; setGrp(''); toast('Você saiu do grupo'); }
-    catch (err) { toast('⚠ ' + cloudMsg(err), true); } return render(); }
+    catch (err) { toast('⚠ ' + groupErr(err), true); } return render(); }
   if (t.id === 'gcreate' || t.id === 'gjoin') {
     const err = $('#gerr'); err.textContent = ''; t.disabled = true;
-    try { if (t.id === 'gcreate') await createGroup($('#gnm').value); else await joinGroup($('#gcd').value); render(); }
-    catch (e2) { err.textContent = e2.code ? cloudMsg(e2) : e2.message; t.disabled = false; }
+    try { if (t.id === 'gcreate') await createGroup($('#gnm').value); else await joinGroup($('#gcd').value); toast('Grupo salvo ✓'); render(); }
+    catch (e2) { const m = groupErr(e2); err.textContent = m; toast('⚠ ' + m, true); t.disabled = false; }
     return;
   }
   if (t.dataset.who !== undefined) { state.who = state.who === t.dataset.who ? '' : t.dataset.who; return render(); }
@@ -660,7 +685,7 @@ icon();
 
 $('.brand').onclick = () => show('inicio');
 document.addEventListener('click', e => { if (e.target.id === 'favdlg') closeFav(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeFav(); $('#tpick')?.classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeHm(); closeFav(); $('#tpick')?.classList.remove('open'); } });
 let sx = 0, sy = 0;
 document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
