@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -28,7 +28,8 @@
 </header>
 
 <nav class="tabs" id="tabs" role="tablist">
-  <button data-view="jogos" class="on" role="tab">Jogos</button>
+  <button data-view="inicio" class="on" role="tab">Início</button>
+  <button data-view="jogos" role="tab">Jogos</button>
   <button data-view="times" role="tab">Times</button>
   <button data-view="class" role="tab">Classificação</button>
   <button data-view="ranking" role="tab">Ranking</button>
@@ -36,13 +37,14 @@
 
 <main>
   <div id="status" class="status" aria-live="polite"></div>
-  <section id="v-jogos"></section>
+  <section id="v-inicio"></section>
+  <section id="v-jogos" hidden></section>
   <section id="v-times" hidden></section>
   <section id="v-class" hidden></section>
   <section id="v-ranking" hidden></section>
 </main>
 
 <footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.</footer>
-<script src="script.js?v=4"></script>
+<script src="script.js?v=5"></script>
 </body>
 </html>
