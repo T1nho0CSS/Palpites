@@ -53,7 +53,8 @@ function realCloud() {
       f.onSnapshot(f.collection(db, 'players'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), err); },
     async get(id) { const { f, db } = await load(); const s = await f.getDoc(f.doc(db, 'players', id)); return s.exists() ? s.data() : null; },
     async create(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), data); },
-    async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), { picks }, { merge: true }); }
+    async save(id, picks) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), { picks }, { merge: true }); },
+    async meta(id, data) { const { f, db } = await load(); await f.setDoc(f.doc(db, 'players', id), data, { merge: true }); }
   };
 }
 const cloud = globalThis.__cloud || realCloud();
@@ -66,6 +67,8 @@ function cloudMsg(e) {
 function startCloud() {
   cloud.listen(list => {
     state.players = Object.fromEntries(list.map(p => [p.id, { ...p, picks: p.picks || {} }]));
+    const mp = state.players[state.me?.id];
+    if (mp && (mp.team || '') !== (state.me.team || '')) { state.me.team = mp.team || ''; store.set('me', state.me); }
     state.cloudOn = true; state.cloudErr = ''; renderSafe();
   }, e => { state.cloudErr = cloudMsg(e); render(); })
     .catch(e => { state.cloudErr = cloudMsg(e); render(); });
@@ -82,7 +85,7 @@ async function login(name, pin) {
   const ph = await hash(id + ':' + pin), ex = await cloud.get(id);
   if (!ex) await cloud.create(id, { name, pin: ph, picks: {} });
   else if (ex.pin !== ph) throw new Error('PIN errado para esse nome.');
-  state.me = { id, name: ex?.name || name }; store.set('me', state.me);
+  state.me = { id, name: ex?.name || name, team: ex?.team || '' }; store.set('me', state.me);
   // envia para o banco os palpites que já estavam salvos neste aparelho
   const have = ex?.picks || {}, up = {}, ids = new Set(games().map(g => g.id));
   for (const [k, v] of Object.entries(store.get('picks', {})))
@@ -281,7 +284,7 @@ function renderClass() {
 }
 
 function loginPanel() {
-  if (state.me) return `<div class="panel">Você está como <b>${esc(state.me.name)}</b>.
+  if (state.me) return `<div class="panel">Você está como <b>${esc(state.me.name)}</b>.<label style="margin-top:10px">Seu time do coração</label>${favSelect('Escolher meu time ♥')}
     <div class="acts"><button class="btn ghost" id="logout">Sair</button></div></div>`;
   return `<div class="panel"><label for="nm">Seu nome</label>
     <input type="text" id="nm" maxlength="20" placeholder="Ex.: Carlos" autocomplete="off">
@@ -297,10 +300,16 @@ function renderRanking() {
   const sel = rows.find(r => r.id === state.who);
   $('#v-ranking').innerHTML = cloudBanner() + loginPanel() + `
   <div class="panel" style="overflow-x:auto">${rows.length ? `<table><thead><tr><th>#</th><th>Nome</th><th class="n">Cravadas</th><th class="n">Vencedor</th><th class="n">Pts</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr class="${r.id === state.me?.id ? 'me' : ''}" style="--i:${i}"><td class="rkp">${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="tn">${badge((teams().find(t => t[0] === r.team) || [])[1], 'mini')}<button class="lnk" data-who="${esc(r.id)}" title="Ver palpites">${esc(r.name)}</button></span></td><td class="n">${r.ex}</td><td class="n">${r.win}</td><td class="n big">${r.pts}</td></tr>`).join('')}
   </tbody></table>` : `<div class="empty">${state.cloudOn ? 'Ninguém entrou ainda. Seja o primeiro!' : 'Conectando ao banco…'}</div>`}</div>
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
+
+const favTeam = () => { const t = state.me?.team; return t ? teams().find(x => x[0] === t) : null; };
+function favSelect(ph) { const ts = teams(); if (!ts.length) return '';
+  return `<select class="favsel" aria-label="Escolher meu time">${state.me?.team ? '<option value="">Sem time</option>' : `<option value="" selected>${ph}</option>`}${ts.map(([n]) => `<option ${n === state.me?.team ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`; }
+function setFav(v) { if (!state.me) return; state.me.team = v; store.set('me', state.me); const m = mine(); if (m) m.team = v;
+  (cloud.meta ? cloud.meta(state.me.id, { team: v }) : Promise.resolve()).catch(e => { state.cloudErr = cloudMsg(e); render(); }); render(); }
 
 function renderInicio() {
   const box = $('#v-inicio'), now = Date.now();
@@ -321,6 +330,11 @@ function renderInicio() {
   const up = games().filter(g => !g.done && g.when > now).sort((a, b) => a.when - b.when), nx = up[0];
   const ps = Object.values(state.players).map(p => ({ name: p.name, pts: total(p.picks) })).sort((a, b) => b.pts - a.pts), top = ps[0];
   const tick = up.slice(0, 8).map(g => `<span>${esc(g.home)} <b>×</b> ${esc(g.away)} · ${fmt(g.when)}</span>`).join('');
+  const ft = favTeam(), fn = ft && up.find(g => g.home === ft[0] || g.away === ft[0]);
+  const apito = ft ? `<div class="stat apito" style="--i:10"><small>Apito do ${esc(ft[0])}</small>${fn
+      ? `<b class="tn">${badge(fn.hb, 'mini')}${esc(fn.home)} × ${esc(fn.away)}${badge(fn.ab, 'mini')}</b><span><em class="cd" data-when="${fn.when}">${left(fn.when)}</em> · ${fmt(fn.when)}</span>`
+      : `<b class="tn">${badge(ft[1], 'mini')}${esc(ft[0])}</b><span>Sem jogos futuros</span>`}${favSelect('')}</div>`
+    : `<div class="stat apito" style="--i:10"><small>Apito</small><b>Seu time aqui</b><span>${state.me ? 'Escolha o time do coração:' : 'Entre no bolão para escolher seu time.'}</span>${state.me ? favSelect('Escolher meu time ♥') : ''}</div>`;
   $('#ini-dyn').innerHTML = `${tick ? `<div class="ticker" style="--i:4"><div>${tick}${tick}</div></div>` : ''}
     <div class="stats">
       <div class="stat" style="--i:5"><small>Jogadores no bolão</small><b class="cnt" data-to="${ps.length}">0</b></div>
@@ -330,7 +344,7 @@ function renderInicio() {
     <div class="stats rules">
       <div class="stat" style="--i:8"><b>3 pts</b><span>Cravou o placar</span></div>
       <div class="stat" style="--i:9"><b>1 pt</b><span>Acertou vencedor ou empate</span></div>
-      <div class="stat" style="--i:10"><b>Apito</b><span>Palpites fecham no início do jogo</span></div>
+      ${apito}
     </div>`;
   const anim = $('main').classList.contains('anim');
   document.querySelectorAll('.cnt').forEach(el => { const to = +el.dataset.to; if (!anim || !to) return el.textContent = to;
@@ -368,7 +382,7 @@ document.addEventListener('click', async e => {
   if (t.id === 'logout') { state.me = null; store.set('me', null); return render(); }
   if (t.id === 'login') {
     t.disabled = true; $('#lerr').textContent = '';
-    try { await login($('#nm').value, $('#pin').value); render(); }
+    try { await login($('#nm').value, $('#pin').value); if (state.me.team) render(); else show('inicio'); }
     catch (err) { $('#lerr').textContent = err.code ? cloudMsg(err) : err.message; t.disabled = false; }
     return;
   }
@@ -386,7 +400,8 @@ document.addEventListener('click', async e => {
     return setTimeout(render, 800);
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
+document.addEventListener('change', e => { if (e.target.classList.contains('favsel')) return setFav(e.target.value);
+  if (e.target.id === 'rsel') { const d = Math.sign(+e.target.value - state.round); state.round = +e.target.value; play(String(d)); render(); } });
 
 $('#theme').onclick = () => {
   const n = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
