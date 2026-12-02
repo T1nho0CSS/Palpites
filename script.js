@@ -497,7 +497,7 @@ function renderInicio() {
     <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
     <div class="hero-txt">
       <h2 style="--i:0"><span>APITO</span><em>INICIAL</em></h2>
-      <p class="tag" style="--i:1">Brasileirão 2026 · entre amigos</p>
+      <p class="tag" style="--i:1">Dê seu palpite · Brasileirão 2026</p>
       <p class="lead" id="hero-lead" style="--i:2"></p>
       <div class="acts" id="cta" style="--i:3"></div>
     </div>
@@ -571,10 +571,10 @@ function syncMenu(v) {
   document.querySelectorAll('[data-hm]').forEach(b => { b.classList.toggle('on', inside); const l = b.querySelector('.hm-l'); if (l) l.textContent = inside ? HM_NAMES[v] : 'Futebol'; });
   document.querySelectorAll('#hmenu button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
 }
-function closeHm() { const m = $('#hmenu'); if (!m || m.hidden) return; m.hidden = true; document.querySelectorAll('[data-hm]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+function closeHm() { const m = $('#hmenu'); if (!m || m.hidden || m.classList.contains('closing')) return; document.querySelectorAll('[data-hm]').forEach(b => b.setAttribute('aria-expanded', 'false')); m.classList.add('closing'); setTimeout(() => { m.hidden = true; m.classList.remove('closing'); }, 160); }
 function toggleHm(btn) {
   const m = $('#hmenu'); if (!m.hidden) return closeHm();
-  m.hidden = false; const r = btn.getBoundingClientRect();
+  m.classList.remove('closing'); m.hidden = false; const r = btn.getBoundingClientRect();
   m.style.top = Math.round(r.bottom + 8) + 'px';
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
   btn.setAttribute('aria-expanded', 'true'); m.querySelector('button')?.focus({ preventScroll: true });
