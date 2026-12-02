@@ -10,7 +10,7 @@
 <link rel="preconnect" href="icons/Bola de Futebol Neon Azul.png">
 <link rel="preconnect" href="icons/" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=23">
 <script>
   // aplica o tema antes de renderizar (evita piscar)
   try {
@@ -24,10 +24,8 @@
   <div class="brand"><span class="logo"><span class="ball" aria-hidden="true"></span></span><h1>Apito <b>Inicial</b></h1></div>
   <nav class="hnav" aria-label="Páginas do site">
     <button data-view="inicio" class="on">Início</button>
-    <button data-view="jogos">Jogos</button>
+    <button class="hm-btn" data-hm aria-haspopup="true" aria-expanded="false" aria-controls="hmenu"><span aria-hidden="true">☰</span> <span class="hm-l">Futebol</span></button>
     <button data-view="times">Times</button>
-    <button data-view="class">Classificação</button>
-    <button data-view="art">Artilharia</button>
     <button data-view="ranking">Ranking</button>
     <button data-view="grupos">Grupos</button>
   </nav>
@@ -40,10 +38,8 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="Páginas do site">
   <div class="tabs-in">
     <button data-view="inicio" class="on" role="tab">Início</button>
-    <button data-view="jogos" role="tab">Jogos</button>
+    <button class="hm-btn" data-hm aria-haspopup="true" aria-expanded="false" aria-controls="hmenu"><span aria-hidden="true">☰</span> <span class="hm-l">Futebol</span></button>
     <button data-view="times" role="tab">Times</button>
-    <button data-view="class" role="tab">Classificação</button>
-    <button data-view="art" role="tab">Artilharia</button>
     <button data-view="ranking" role="tab">Ranking</button>
     <button data-view="grupos" role="tab">Grupos</button>
   </div>
@@ -60,7 +56,12 @@
   <section id="v-grupos" hidden></section>
 </main>
 
-<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 21</p></footer>
-<script src="script.js?v=21"></script>
+<footer>Acertou o placar: <b>3 pts</b> · Acertou vencedor ou empate: <b>1 pt</b> · Palpites fecham no apito inicial.<p class="ctt">Dúvidas ou sugestões? <a href="https://wa.me/5518997791322" target="_blank" rel="noopener">(18) 99779-1322</a></p><p class="ctt" style="opacity:.5;font-size:12px">versão 23</p></footer>
+<div id="hmenu" class="hmenu" role="menu" hidden>
+  <button data-view="jogos" role="menuitem">⚽ Jogos</button>
+  <button data-view="class" role="menuitem">📊 Classificação</button>
+  <button data-view="art" role="menuitem">🥇 Artilharia</button>
+</div>
+<script src="script.js?v=23"></script>
 </body>
 </html>
