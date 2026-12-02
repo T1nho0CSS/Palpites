@@ -62,13 +62,50 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* 3. LAYOUT =============================================================== */
 /* topo */
 .top {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding: 14px max(16px, 4vw);
-  background: var(--brand); color: var(--brand-ink);
+  position: relative; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  padding: 12px max(16px, 4vw); color: #fff;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--brand) 50%, #050811) 0%, var(--brand) 100%);
+  animation: drop .6s cubic-bezier(.2, .8, .2, 1);
 }
-.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.brand h1 { font-size: clamp(20px, 5vw, 30px); font-weight: 800; white-space: nowrap; }
-.brand b { opacity: .65; }
+.top > * { position: relative; z-index: 1; }
+.top::before {                               /* círculo de contorno, igual ao banner */
+  content: ""; position: absolute; right: 12%; top: -70px; width: 170px; height: 170px;
+  border: 2px solid rgba(255, 255, 255, .14); border-radius: 50%; pointer-events: none;
+}
+.top::after {                                /* fio de luz na base */
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; opacity: .65;
+  background: linear-gradient(90deg, transparent, #fff, transparent); background-size: 200% 100%;
+  animation: shimmer 4s linear infinite;
+}
+.top :focus-visible { outline-color: #fff; }
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.logo {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28);
+}
+.brand h1 { font-size: clamp(20px, 5vw, 28px); font-weight: 800; letter-spacing: .5px; white-space: nowrap; }
+.brand b {
+  margin-left: 6px; padding: 1px 9px; border-radius: 99px; vertical-align: middle;
+  background: rgba(255, 255, 255, .18); font-size: .62em; letter-spacing: 1px;
+}
+.hnav { display: none; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(0, 0, 0, .24); }
+.hnav button {
+  background: none; border: 0; padding: 7px 16px; border-radius: 99px;
+  font: 800 18px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .3px; color: rgba(255, 255, 255, .78);
+  transition: background .2s, color .2s;
+}
+.hnav button:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.hnav button.on { background: #fff; color: #0b1530; }
+@media (min-width: 821px) {                  /* no computador: menu no topo, fixo */
+  .hnav { display: flex; }
+  nav.tabs { display: none; }
+  .top { position: sticky; top: 0; z-index: 20; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+}
+@media (max-width: 440px) {
+  .logo { width: 34px; height: 34px; border-radius: 10px; }
+  .brand { gap: 8px; }
+  .brand b { display: none; }
+}
 .top-right { display: flex; align-items: center; gap: 8px; }
 .ball {
   width: 24px; height: 24px; border-radius: 50%; flex: none; opacity: .9;
@@ -114,6 +151,9 @@ footer { text-align: center; color: var(--mute); font-size: 13px; padding: 8px 1
   background: none; border: 0; padding: 0; font: inherit; font-weight: 700; text-align: left;
   text-decoration: underline; text-underline-offset: 3px;
 }
+.top .chip { background: rgba(0, 0, 0, .24); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); font-weight: 700; }
+.top .chip::before { content: "★ "; opacity: .8; }
+.top .icon-btn { background: rgba(0, 0, 0, .24); }
 .x { border: 0; background: none; color: var(--mute); font-size: 18px; }
 
 /* 4.2 Seletor de rodada */
@@ -290,6 +330,7 @@ table.cls .z-z4  td { background: color-mix(in srgb, var(--z-z4)  9%, transparen
 
 
 /* 6. ANIMAÇÕES ============================================================ */
+@keyframes drop   { from { transform: translateY(-100%); } }
 @keyframes rise    { from { opacity: 0; transform: translateY(14px); }  to { opacity: 1; transform: none; } }
 @keyframes fromR   { from { opacity: 0; transform: translateX(44px); }  to { opacity: 1; transform: none; } }
 @keyframes fromL   { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: none; } }
