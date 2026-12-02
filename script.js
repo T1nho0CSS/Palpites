@@ -568,10 +568,7 @@ document.addEventListener('touchend', e => {
 play(); render();
 bootstrap();
 startCloud();
-/* ---------- app instalável (PWA) ---------- */
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-let installEv = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('#install').hidden = false; });
-addEventListener('appinstalled', () => { installEv = null; $('#install').hidden = true; });
-$('#install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice.catch(() => {}); installEv = null; $('#install').hidden = true; };
-if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !(matchMedia('(display-mode: standalone)').matches || navigator.standalone)) $('#ioshint').hidden = false;
+/* ---------- limpeza de versões antigas ---------- */
+/* limpa o service worker e o cache de versões antigas (o site não é mais app instalável) */
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r => r.forEach(x => x.unregister())).catch(() => {});
+if (window.caches) caches.keys().then(ks => ks.filter(k => k.startsWith('apito')).forEach(k => caches.delete(k))).catch(() => {});
