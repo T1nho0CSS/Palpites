@@ -34,7 +34,7 @@ const state = {
   me: store.get('me', null),          // {id, name}
   players: {},                        // {id: {id, name, picks:{jogo:[h,a]}}}
   cloudErr: '', cloudOn: false,
-  round: 0, who: '', team: store.get('team', ''), view: 'jogos', loading: false
+  round: 0, who: '', team: store.get('team', ''), view: 'inicio', loading: false
 };
 const mine = () => state.players[state.me?.id];
 const myPicks = () => mine()?.picks || {};
@@ -302,9 +302,46 @@ function renderRanking() {
   <p style="color:var(--mute);font-size:14px">Toque no nome de alguém para ver todos os palpites dessa pessoa.</p>${sel ? picksPanel(sel) : ''}`;
 }
 
+function renderInicio() {
+  const box = $('#v-inicio'), now = Date.now();
+  if (!box.querySelector('.hero')) box.innerHTML = `<section class="hero">
+    <i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i>
+    <div class="hero-txt">
+      <h2 style="--i:0"><span>BOLÃO</span><em>BRASILEIRÃO</em></h2>
+      <p class="tag" style="--i:1">2026 · entre amigos</p>
+      <p class="lead" id="hero-lead" style="--i:2"></p>
+      <div class="acts" id="cta" style="--i:3"></div>
+    </div>
+    <div class="pitch" aria-hidden="true"><div class="fly"><span class="ball big"></span><i class="shade"></i></div></div>
+  </section><div id="ini-dyn"></div>`;
+  $('#hero-lead').textContent = state.me ? `Fala, ${state.me.name}! Bora palpitar a rodada e subir no ranking da galera.` : 'Dê seu palpite em cada jogo, some pontos e dispute o topo do ranking com a galera.';
+  $('#cta').innerHTML = state.me
+    ? '<button class="btn big" data-view="jogos">Fazer meus palpites</button><button class="btn big out" data-view="ranking">Ver ranking</button>'
+    : '<button class="btn big" data-view="ranking">Entrar no bolão</button><button class="btn big out" data-view="jogos">Ver jogos</button>';
+  const up = games().filter(g => !g.done && g.when > now).sort((a, b) => a.when - b.when), nx = up[0];
+  const ps = Object.values(state.players).map(p => ({ name: p.name, pts: total(p.picks) })).sort((a, b) => b.pts - a.pts), top = ps[0];
+  const tick = up.slice(0, 8).map(g => `<span>${esc(g.home)} <b>×</b> ${esc(g.away)} · ${fmt(g.when)}</span>`).join('');
+  $('#ini-dyn').innerHTML = `${tick ? `<div class="ticker" style="--i:4"><div>${tick}${tick}</div></div>` : ''}
+    <div class="stats">
+      <div class="stat" style="--i:5"><small>Jogadores no bolão</small><b class="cnt" data-to="${ps.length}">0</b></div>
+      <div class="stat" style="--i:6"><small>Líder agora</small><b>${top && top.pts ? esc(top.name) : '—'}</b>${top && top.pts ? `<span>${top.pts} pts</span>` : '<span>Ninguém pontuou ainda</span>'}</div>
+      <div class="stat" style="--i:7"><small>Próximo jogo</small>${nx ? `<b class="tn">${badge(nx.hb, 'mini')}${esc(nx.home)} × ${esc(nx.away)}${badge(nx.ab, 'mini')}</b><span><em class="cd" data-when="${nx.when}">${left(nx.when)}</em></span>` : '<b>—</b><span>Sem jogos futuros</span>'}</div>
+    </div>
+    <div class="stats rules">
+      <div class="stat" style="--i:8"><b>3 pts</b><span>Cravou o placar</span></div>
+      <div class="stat" style="--i:9"><b>1 pt</b><span>Acertou vencedor ou empate</span></div>
+      <div class="stat" style="--i:10"><b>Apito</b><span>Palpites fecham no início do jogo</span></div>
+    </div>`;
+  const anim = $('main').classList.contains('anim');
+  document.querySelectorAll('.cnt').forEach(el => { const to = +el.dataset.to; if (!anim || !to) return el.textContent = to;
+    const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - (1 - k) ** 3)); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+}
+
 function render() {
   setPts();
-  if (state.view === 'jogos') renderJogos();
+  if (state.view === 'inicio') renderInicio();
+  else if (state.view === 'jogos') renderJogos();
   else if (state.view === 'times') renderTimes();
   else if (state.view === 'class') renderClass();
   else renderRanking();
@@ -316,7 +353,7 @@ function renderSafe() { // não apaga o que a pessoa está digitando
 function show(v) {
   state.view = v; play();
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
+  ['inicio', 'jogos', 'times', 'class', 'ranking'].forEach(k => $('#v-' + k).hidden = k !== v);
   render();
 }
 
@@ -358,6 +395,7 @@ $('#theme').onclick = () => {
 const icon = () => $('#theme').textContent = document.documentElement.dataset.theme === 'dark' ? '☀' : '☾';
 icon();
 
+$('.brand').onclick = () => show('inicio');
 let sx = 0, sy = 0;
 document.addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
 document.addEventListener('touchend', e => {
