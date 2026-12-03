@@ -105,13 +105,15 @@ async function login(name, pin) {
 }
 
 /* ---------- jogos ---------- */
+const LIVE_ST = ['IN_PLAY', 'PAUSED', 'LIVE', 'EXTRA_TIME', 'PENALTY_SHOOTOUT'];
 function norm(m) {
   const f = m.score?.fullTime || {};
   return {
     id: String(m.id), round: m.matchday, when: Date.parse(m.utcDate),
     home: m.homeTeam.shortName || m.homeTeam.name, away: m.awayTeam.shortName || m.awayTeam.name,
     hb: m.homeTeam.crest, ab: m.awayTeam.crest, venue: '',
-    done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null
+    done: m.status === 'FINISHED' && f.home != null, hs: f.home ?? null, as: f.away ?? null,
+    live: LIVE_ST.includes(m.status), brk: m.status === 'PAUSED', ls: f.home ?? null, la: f.away ?? null   // placar parcial (ao vivo)
   };
 }
 const games = () => state.all.g;
@@ -231,6 +233,22 @@ function picksPanel(r) {
 const left = w => { const m = Math.max(0, Math.round((w - Date.now()) / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
   return d ? `fecha em ${d}d ${h}h` : h ? `fecha em ${h}h ${m % 60}min` : `fecha em ${m}min`; };
 setInterval(() => document.querySelectorAll('.cd').forEach(e => { const w = +e.dataset.when; if (w <= Date.now()) renderSafe(); else e.textContent = left(w); }), 3e4);
+/* placar ao vivo: enquanto há jogo rolando, busca o jogos.json de novo a cada 60s (o atraso depende do robô/API) */
+async function liveTick() {
+  if (state.loading || state.liveBusy) return;
+  const now = Date.now();
+  if (!games().some(g => !g.done && g.when <= now && now - g.when < 4 * 36e5)) return;
+  state.liveBusy = 1;
+  try {
+    if (await fetchGames()) {
+      if (games().some(g => g.live)) setStatus(`🔴 Placar ao vivo · atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} <small>(pode ter alguns minutos de atraso)</small>`);
+      renderSafe();
+    }
+  } catch {}
+  state.liveBusy = 0;
+}
+setInterval(liveTick, 6e4);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) liveTick(); });
 const skel = () => '<div class="grid">' + Array.from({ length: 6 }, (_, i) => `<div class="game sk" style="--i:${i}"><div class="sk-l"></div><div class="sk-b"></div></div>`).join('') + '</div>';
 const play = d => { const m = $('main'); m.dataset.dir = d || ''; m.classList.remove('anim'); void m.offsetWidth; m.classList.add('anim');
   clearTimeout(play.t); play.t = setTimeout(() => m.classList.remove('anim'), 900); };
@@ -241,15 +259,17 @@ function card(g, i = 0) {
   const locked = Date.now() >= g.when, p = myPicks()[g.id], pts = points(p, g);
   const dec = g.done && g.hs !== g.as, hw = dec ? (g.hs > g.as ? 'w' : 'l') : '', aw = dec ? (g.hs > g.as ? 'l' : 'w') : '';
   const hr = new Date(g.when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const st = g.done ? '<span class="st">Encerrado</span>' : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
-  const mid = g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
+  const lv = !g.done && g.live && g.ls != null, lpts = lv && p ? points(p, { done: true, hs: g.ls, as: g.la }) : null;
+  const st = g.done ? '<span class="st">Encerrado</span>' : lv ? `<span class="st live"><i class="dot"></i>${g.brk ? 'Intervalo' : 'Ao vivo'}</span>` : locked ? '<span class="st live"><i class="dot"></i>Em andamento</span>' : '';
+  const mid = lv ? `<div class="score real livesc">${g.ls} <small>×</small> ${g.la}</div>` : g.done ? `<div class="score real">${g.hs} <small>×</small> ${g.as}</div>`
     : `<div class="score">
         <input type="number" inputmode="numeric" min="0" max="30" data-h="${g.id}" value="${p ? p[0] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.home)}">
         <span>×</span>
         <input type="number" inputmode="numeric" min="0" max="30" data-a="${g.id}" value="${p ? p[1] : ''}" ${locked ? 'disabled' : ''} aria-label="Gols ${esc(g.away)}">
       </div>`;
   let foot;
-  if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? (pts === 3 ? '🎯 ' : '') + '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  if (lv) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${lpts ?? 0}">${p ? 'Agora: ' + (lpts === 3 ? '🎯 ' : '') + '+' + lpts + ' pt' + (lpts === 1 ? '' : 's') : 'sem palpite'}</span>`;
+  else if (g.done) foot = `<span>Seu palpite: ${p ? p[0] + ' × ' + p[1] : '—'}</span><span class="pts p${pts ?? 0}">${p ? (pts === 3 ? '🎯 ' : '') + '+' + pts + ' pt' + (pts === 1 ? '' : 's') : 'sem palpite'}</span>`;
   else if (locked) foot = `<span>Palpites fechados${p ? ` · seu palpite ${p[0]} × ${p[1]}` : ''}</span>`;
   else foot = `<span>${p ? 'Palpite salvo' : 'Sem palpite'} · <em class="cd" data-when="${g.when}">${left(g.when)}</em></span><button class="btn ${p ? 'ghost' : ''}" data-save="${g.id}">${p ? 'Atualizar' : 'Salvar palpite'}</button>`;
   return `<article class="game ${g.done ? 'done' : locked ? 'live' : ''} ${g.done && pts === 3 ? 'hit3' : ''}" style="--i:${Math.min(i, 14)}">
