@@ -595,6 +595,8 @@ main.anim .rprog i { animation: grow .9s .2s cubic-bezier(.2, .8, .2, 1) backwar
 .meta .hr { padding: 5px 10px; border-radius: 99px; background: var(--field); border: 1px solid var(--line); color: var(--ink); font: 800 17px/1 "Barlow Condensed", sans-serif; }
 .meta .ven { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .st { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 99px; background: var(--field); color: var(--mute); font-size: 12px; font-weight: 700; }
+.score.livesc { color: #ff5a4d; }
+.score.livesc small { color: var(--mute); }
 .st.live { background: color-mix(in srgb, #ff3b30 16%, transparent); color: #ff5a4d; }
 .st .dot { width: 7px; height: 7px; margin-right: 6px; background: #ff3b30; color: #ff3b30; }
 
